@@ -15,7 +15,8 @@ from modules.qa.reader.component import render_reader
 from modules.qa.reader.threads import ThreadStore, export_markdown
 from modules.email_security.handoff import verified_document_batches
 from modules.qa.thread_json import threads_from_json, threads_to_json
-from views import _account, _gemini, _ui
+from modules.email_security import purpose as _purpose
+from views import _account, _attachments, _board, _gemini, _ui
 
 
 def _display_name(filename: str) -> str:
@@ -96,11 +97,20 @@ else:
 # xem docs/module-a/decisions.md). D chuyển sang qua handoff chung (safe_attachments +
 # verified_documents); trước khi mở, kiểm tra lại SHA-256 của tệp trên đĩa.
 # ---------------------------------------------------------------------------
-verified_documents = verified_document_batches(st.session_state)
-options = {
-    f"📎 {_display_name(parsed.filename)} · từ email": (attachment, parsed)
-    for attachment, parsed in verified_documents
-}
+_board.listen(["assignment", "material"], key="listen_qa")  # Hộp thư vừa xếp tệp: chạy lại
+_inbox_pairs = _attachments.qa_pairs(ws)
+_new = _attachments.arrivals([ref for *_, ref in _inbox_pairs], "qa")
+if _inbox_pairs:
+    options = {
+        f"{'🆕 ' if ref.sha256 in _new else ''}{_ui.file_label(ref.name)} · {_purpose.label(ref.purpose)}":
+            (attachment, parsed)
+        for attachment, parsed, ref in _inbox_pairs
+    }
+else:
+    options = {
+        f"📎 {_display_name(parsed.filename)} · từ email": (attachment, parsed)
+        for attachment, parsed in verified_document_batches(st.session_state)
+    }
 
 if options:
     st.info(
@@ -145,7 +155,7 @@ else:
 
 document = st.session_state.get("qa_document")
 if document is None:
-    st.info("Vào trang Hộp thư, chuyển tiếp email có tệp đính kèm để bắt đầu đọc ở đây.")
+    st.info("Ở trang Hộp thư, kéo tệp vào thư mục **📝 Bài tập** hoặc **📚 Tài liệu học** để đọc và hỏi ở đây.")
     st.stop()
 
 empty_pages = sum(len(p.text.strip()) < 20 for p in document.pages)

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#2B2D42; --muted:#8D99AE; --line:rgba(43,45,66,.12); --coral:#F07167; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:transparent; font-family:"Be Vietnam Pro",system-ui,sans-serif; color:var(--ink); }
+  body { padding: 4px 2px 10px; }
+  .board { display:grid; grid-template-columns: minmax(230px, 1fr) 2fr; gap:14px; }
+  @media (max-width: 640px) { .board { grid-template-columns: 1fr; } }
+  .panel { border-radius:18px; padding:12px; background:#fff; border:1.5px solid var(--line); transition:border-color .15s, background .15s, transform .15s; min-height:120px; }
+  .panel.over { border-color: var(--coral); background:#FFF4F2; transform: scale(1.01); }
+  .head { display:flex; align-items:center; gap:8px; font-weight:700; font-size:14px; margin-bottom:8px; }
+  .head .n { margin-left:auto; font-weight:600; font-size:12px; color:var(--muted); background:#F4F5F8; border-radius:999px; padding:2px 9px; }
+  .gm { width:22px; height:22px; border-radius:6px; background:#EA4335; color:#fff; display:grid; place-items:center; font-size:13px; font-weight:700; }
+  .folders { display:grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap:10px; }
+  .folder { min-height:110px; }
+  .folder .tab { position:relative; }
+  .folder .hint { font-size:11px; color:var(--muted); margin:-4px 0 6px; }
+  .card { display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:7px 9px; margin-top:6px; cursor:grab; user-select:none; box-shadow:0 2px 6px rgba(43,45,66,.05); transition: box-shadow .15s; }
+  .card:hover { box-shadow:0 6px 16px rgba(43,45,66,.12); }
+  .card.dragging { opacity:.35; }
+  .card.locked { cursor:not-allowed; opacity:.6; }
+  .card input { width:16px; height:16px; accent-color: var(--coral); flex:none; cursor:pointer; }
+  .card .ic { font-size:18px; flex:none; }
+  .card .t { min-width:0; flex:1; }
+  .card .nm { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .sub { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sug { flex:none; border:none; border-radius:999px; padding:3px 9px; font:600 11px "Be Vietnam Pro",sans-serif; cursor:pointer; background:#F4F5F8; color:var(--ink); }
+  .sug:hover { background:var(--coral); color:#fff; }
+  .done { flex:none; font-size:11px; font-weight:600; color:#2D6A4F; }
+  .empty { font-size:12px; color:var(--muted); text-align:center; padding:18px 6px; border:1.5px dashed var(--line); border-radius:12px; margin-top:6px; }
+  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 10px; min-height:32px; }
+  .bar .lbl { font-size:12px; color:var(--muted); margin-right:2px; }
+  .btn { border:1px solid var(--line); background:#fff; border-radius:999px; padding:5px 11px; font:600 12px "Be Vietnam Pro",sans-serif; cursor:pointer; color:var(--ink); }
+  .btn:hover { border-color:var(--coral); color:var(--coral); }
+  .btn.primary { background:var(--coral); border-color:var(--coral); color:#fff; }
+  .btn.primary:hover { filter:brightness(.95); color:#fff; }
+  .pulse { animation: pulse .6s ease; }
+  @keyframes pulse { 40% { transform: scale(1.04); box-shadow: 0 0 0 6px rgba(240,113,103,.18); } }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+(function () {
+  const send = (type, extra) => parent.postMessage(Object.assign({isStreamlitMessage: true, type}, extra || {}), '*');
+  const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('dp-files') : null;
+  let args = null, files = [], picked = new Set(), lastBroadcast = null, listenFor = [], lastHeight = -1;
+  const root = document.getElementById('root');
+
+  function height() {
+    const h = Math.ceil(document.documentElement.scrollHeight);
+    if (h !== lastHeight) { lastHeight = h; send('streamlit:setFrameHeight', {height: h}); }
+  }
+  new ResizeObserver(height).observe(document.body);
+
+  window.addEventListener('message', e => {
+    if (!e.data || e.data.type !== 'streamlit:render') return;
+    args = e.data.args || {};
+    if (args.mode === 'listen') {
+      listenFor = args.listen || [];
+      root.innerHTML = '';
+      lastHeight = -1; send('streamlit:setFrameHeight', {height: 0});
+      return;
+    }
+    files = (args.files || []).map(f => Object.assign({}, f));
+    const b = args.broadcast;
+    if (b && b.nonce && b.nonce !== lastBroadcast) {  // Python đã lưu xong: báo các tab khác
+      lastBroadcast = b.nonce;
+      if (bc) bc.postMessage({kind: 'placed', purposes: b.purposes || [], nonce: b.nonce});
+    }
+    picked = new Set(Array.from(picked).filter(s => files.some(f => f.sha === s && f.folder === 'inbox')));
+    render();
+  });
+
+  if (bc) bc.onmessage = m => {  // chế độ nghe: trang đích chạy lại khi có tệp mới xếp vào thư mục của nó
+    if (!args || args.mode !== 'listen' || !m.data || m.data.kind !== 'placed') return;
+    if ((m.data.purposes || []).some(p => listenFor.includes(p))) send('streamlit:setComponentValue', {value: {signal: m.data.nonce}, dataType: 'json'});
+  };
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const folderOf = id => (args.folders || []).find(f => f.id === id) || {icon: '📥', name: 'Gmail'};
+
+  function card(f) {
+    const inbox = f.folder === 'inbox';
+    const sug = folderOf(f.suggest);
+    const right = f.locked ? '<span class="done">🟡 xác nhận thư trước</span>'
+      : inbox ? '<button class="sug" data-sug="' + esc(f.sha) + '" title="Xếp theo gợi ý của DP">→ ' + esc(sug.icon + ' ' + sug.name) + '</button>'
+      : (f.done ? '<span class="done">✓ đã dùng</span>' : '');
+    return '<div class="card' + (f.locked ? ' locked' : '') + '" draggable="' + (!f.locked) + '" data-sha="' + esc(f.sha) + '">' +
+      (inbox && !f.locked ? '<input type="checkbox" data-pick="' + esc(f.sha) + '"' + (picked.has(f.sha) ? ' checked' : '') + ' aria-label="Chọn tệp">' : '') +
+      '<span class="ic">' + esc(f.icon) + '</span><div class="t"><div class="nm" title="' + esc(f.name) + '">' + esc(f.name) + '</div>' +
+      '<div class="sub" title="' + esc(f.subject) + '">' + esc(f.subject) + '</div></div>' + right + '</div>';
+  }
+
+  function render() {
+    const inbox = files.filter(f => f.folder === 'inbox');
+    const free = inbox.filter(f => !f.locked);
+    let bar;
+    if (picked.size) {
+      bar = '<span class="lbl">Đã chọn ' + picked.size + ' tệp · chuyển tới</span>' +
+        (args.folders || []).map(fd => '<button class="btn" data-move="' + fd.id + '">' + esc(fd.icon + ' ' + fd.name) + '</button>').join('');
+    } else if (free.length) {
+      bar = '<button class="btn primary" data-all="1">✨ Xếp tất cả theo gợi ý</button><span class="lbl">hoặc kéo thả, tích chọn từng tệp</span>';
+    } else {
+      bar = '<span class="lbl">' + (files.length ? 'Đã xếp hết tệp. Kéo tệp về Gmail nếu muốn xếp lại.' : '') + '</span>';
+    }
+    const folders = (args.folders || []).map(fd => {
+      const list = files.filter(f => f.folder === fd.id);
+      return '<div class="panel folder" data-drop="' + fd.id + '"><div class="head"><span>' + esc(fd.icon) + '</span>' + esc(fd.name) +
+        '<span class="n">' + list.length + '</span></div><div class="hint">' + esc(fd.hint || '') + '</div>' +
+        (list.length ? list.map(card).join('') : '<div class="empty">Thả tệp vào đây</div>') + '</div>';
+    }).join('');
+    root.innerHTML = '<div class="bar">' + bar + '</div><div class="board">' +
+      '<div class="panel" data-drop="inbox"><div class="head"><span class="gm">M</span>Gmail · chưa xếp<span class="n">' + inbox.length + '</span></div>' +
+      (inbox.length ? inbox.map(card).join('') : '<div class="empty">Không còn tệp nào chưa xếp 🎉</div>') + '</div>' +
+      '<div class="folders">' + folders + '</div></div>';
+    height();
+  }
+
+  // ---- chuyển tệp: thẻ bay tới thư mục rồi báo cho app
+  // pairs: [[sha, thư mục], ...] — gửi một lần cho cả nhóm (Streamlit chỉ giữ giá trị cuối cùng).
+  function move(shas, folder) { moveMany(shas.map(s => [s, folder])); }
+  function moveMany(pairs) {
+    pairs = pairs.filter(([s, fd]) => { const f = files.find(x => x.sha === s); return f && !f.locked && f.folder !== fd; });
+    if (!pairs.length) return;
+    const shas = pairs.map(p => p[0]);
+    const before = {};
+    shas.forEach(s => { const el = root.querySelector('.card[data-sha="' + CSS.escape(s) + '"]'); if (el) before[s] = el.getBoundingClientRect(); });
+    pairs.forEach(([s, fd]) => { files.find(x => x.sha === s).folder = fd; picked.delete(s); });
+    render();
+    shas.forEach((s, i) => {
+      const el = root.querySelector('.card[data-sha="' + CSS.escape(s) + '"]'), b = before[s];
+      if (!el || !b) return;
+      const a = el.getBoundingClientRect();
+      el.animate([{transform: 'translate(' + (b.left - a.left) + 'px,' + (b.top - a.top) + 'px) scale(1.04)', boxShadow: '0 14px 30px rgba(43,45,66,.2)'},
+        {transform: 'none', boxShadow: '0 2px 6px rgba(43,45,66,.05)'}], {duration: 520, delay: i * 50, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards'});
+    });
+    new Set(pairs.map(p => p[1])).forEach(fd => {
+      const target = root.querySelector('[data-drop="' + fd + '"]');
+      if (target) { target.classList.remove('pulse'); void target.offsetWidth; target.classList.add('pulse'); }
+    });
+    setTimeout(() => send('streamlit:setComponentValue', {value: {moves: pairs.map(([s, fd]) => ({sha: s, folder: fd})), nonce: Date.now() + Math.random()}, dataType: 'json'}), 560 + shas.length * 50);
+  }
+
+  root.addEventListener('click', e => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.sug) { const f = files.find(x => x.sha === t.dataset.sug); if (f) move([f.sha], f.suggest); }
+    else if (t.dataset.move) move(Array.from(picked), t.dataset.move);
+    else if (t.dataset.all) moveMany(files.filter(f => f.folder === 'inbox' && !f.locked).map(f => [f.sha, f.suggest]));
+  });
+  root.addEventListener('change', e => {
+    const s = e.target.dataset && e.target.dataset.pick;
+    if (!s) return;
+    e.target.checked ? picked.add(s) : picked.delete(s);
+    render();
+  });
+
+  // ---- kéo thả
+  let dragSha = null;
+  root.addEventListener('dragstart', e => {
+    const c = e.target.closest('.card');
+    if (!c || c.classList.contains('locked')) { e.preventDefault(); return; }
+    dragSha = c.dataset.sha;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', dragSha);
+    requestAnimationFrame(() => c.classList.add('dragging'));
+  });
+  root.addEventListener('dragend', e => { const c = e.target.closest('.card'); if (c) c.classList.remove('dragging'); clearOver(); });
+  const clearOver = () => root.querySelectorAll('.over').forEach(x => x.classList.remove('over'));
+  root.addEventListener('dragover', e => {
+    const z = e.target.closest('[data-drop]');
+    if (!z || !dragSha) return;
+    e.preventDefault();
+    if (!z.classList.contains('over')) { clearOver(); z.classList.add('over'); }
+  });
+  root.addEventListener('drop', e => {
+    const z = e.target.closest('[data-drop]');
+    clearOver();
+    if (!z || !dragSha) return;
+    e.preventDefault();
+    const s = dragSha; dragSha = null;
+    const group = picked.has(s) ? Array.from(picked) : [s];  // kéo một tệp đã tích: chuyển cả nhóm
+    move(group, z.dataset.drop);
+  });
+
+  send('streamlit:componentReady', {apiVersion: 1});
+})();
+</script>
+</body>
+</html>

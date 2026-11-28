@@ -8,7 +8,8 @@ from db.repository import Repository
 from modules.extraction import workflow
 from modules.extraction.intake import intake_from_d
 from modules.extraction.rule_extractor import NoCacheRepository, RuleBasedLLM
-from views import _account, _ui
+from modules.email_security import purpose
+from views import _account, _attachments, _board, _ui
 from views._shared import llm_status, module_header
 
 def _fmt_value(v):
@@ -54,12 +55,22 @@ with c_email:
         else:
             st.error(f"**[CHẶN - ĐỘC HẠI] {e.subject}**  \n*Từ:* `{e.sender}` (Đã chặn trước khi vào LLM)")
 
+_board.listen(["assignment"], key="listen_extract")  # Hộp thư (kể cả ở tab khác) vừa xếp tệp: chạy lại
+inbox_files: list = []
 with c_doc:
     st.markdown("##### 📄 Tài liệu đính kèm")
-    if intake.from_d and not intake.documents:
-        st.caption("Chưa có tệp nào được duyệt là **📝 Bài tập / hạn nộp** ở trang Hộp thư.")
-    for doc in intake.documents:
-        st.info(f"**{_ui.file_label(doc.filename)}** ({len(doc.pages)} trang)  \n*Nội dung:* {doc.pages[0].text[:80]}...")
+    if purpose.placed(ws, ("assignment",)):
+        st.caption("Tệp bạn xếp vào thư mục **📝 Bài tập** ở Hộp thư. Tích tệp muốn trích xuất.")
+        inbox_files = _attachments.extraction_files(ws)
+        by_id = {e.id: e for e in intake.emails}
+        intake.documents = [d for _, d in inbox_files]
+        intake.doc_email = {d.doc_id: by_id[r.email_id] for r, d in inbox_files if r.email_id in by_id}
+        intake.from_d = True
+    else:
+        if intake.from_d and not intake.documents:
+            st.caption("Chưa có tệp nào. Ở trang Hộp thư, kéo tệp đề bài vào thư mục **📝 Bài tập**.")
+        for doc in intake.documents:
+            st.info(f"**{_ui.file_label(doc.filename)}** ({len(doc.pages)} trang)  \n*Nội dung:* {doc.pages[0].text[:80]}...")
 
 # Nút kích hoạt trích xuất & Demo
 c_act1, c_act2 = st.columns(2)
@@ -81,6 +92,8 @@ with c_act1:
             for d in intake.documents:
                 touched |= set(workflow.process_document(d, client, work_repo,
                                                          linked_email=intake.linked_email(d)))
+            for ref, _doc in inbox_files:
+                purpose.mark_done(ws, st.session_state, ref.sha256)
         st.session_state["extract_flash"] = (
             f"Đã xử lý xong: {len(touched)} bài tập được tạo hoặc cập nhật." if touched
             else "Không tìm thấy bài tập nào có hạn nộp trong các nguồn này.")

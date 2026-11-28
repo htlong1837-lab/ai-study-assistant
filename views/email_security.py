@@ -207,7 +207,7 @@ c2.metric("🟡 Chờ duyệt", n_sus)
 c3.metric("🔴 Bị chặn", n_mal)
 
 # ---- Tệp đính kèm: duyệt từng tệp dùng vào việc gì ----
-_attachments.review(ws, processed_items, do_forward)
+_attachments.inbox_board(ws, processed_items, do_forward)
 
 # ---- Bảng hộp thư ----
 st.subheader("Thư đã quét")
