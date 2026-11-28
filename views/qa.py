@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace as _dc_replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -16,7 +17,7 @@ from modules.qa.reader.threads import ThreadStore, export_markdown
 from modules.email_security.handoff import verified_document_batches
 from modules.qa.thread_json import threads_from_json, threads_to_json
 from modules.email_security import purpose as _purpose
-from views import _account, _attachments, _board, _gemini, _ui
+from views import _account, _attachments, _board, _gemini, _thumbs, _ui
 
 
 def _display_name(filename: str) -> str:
@@ -100,26 +101,29 @@ else:
 _board.listen(["assignment", "material"], key="listen_qa")  # Hộp thư vừa xếp tệp: chạy lại
 _inbox_pairs = _attachments.qa_pairs(ws)
 _new = _attachments.arrivals([ref for *_, ref in _inbox_pairs], "qa")
+# Mỗi tệp: (mã, tệp đã quét, tài liệu đã đọc, tên hiển thị, nhãn phụ, mới tới?)
 if _inbox_pairs:
-    options = {
-        f"{'🆕 ' if ref.sha256 in _new else ''}{_ui.file_label(ref.name)} · {_purpose.label(ref.purpose)}":
-            (attachment, parsed)
-        for attachment, parsed, ref in _inbox_pairs
-    }
+    entries = [(ref.sha256, attachment, parsed, ref.name, _purpose.label(ref.purpose), ref.sha256 in _new)
+               for attachment, parsed, ref in _inbox_pairs]
 else:
-    options = {
-        f"📎 {_display_name(parsed.filename)} · từ email": (attachment, parsed)
-        for attachment, parsed in verified_document_batches(st.session_state)
-    }
+    entries = [(attachment.sha256, attachment, parsed, _display_name(parsed.filename), "từ email", False)
+               for attachment, parsed in verified_document_batches(st.session_state)]
 
-if options:
-    st.info(
-        f"📎 Có {len(options)} tệp đính kèm đã qua kiểm tra an toàn từ email. "
-        "Chọn tệp để đọc và hỏi đáp.",
-        icon="🛡️",
-    )
-    choice = st.selectbox("Tài liệu", list(options), key="qa_attachment_picker")
-    attachment, parsed_document = options[choice]
+if entries:
+    # Dải tệp kiểu Google Drive: bấm thẻ để mở tệp.
+    picked = st.session_state.get("qa_pick_sha")
+    if picked not in {e[0] for e in entries}:
+        picked = entries[0][0]
+    clicked = _board.strip([{
+        "sha": sha, "name": name, "label": label, "new": new,
+        "icon": _ui.file_label(name).split(" ", 1)[0],
+        "thumb": (_thumbs.page_images(att.path, sha) or [""])[0],
+    } for sha, att, _doc, name, label, new in entries], picked, key="qa_strip")
+    if clicked and clicked != picked:
+        st.session_state["qa_pick_sha"] = clicked
+        st.rerun()
+    st.session_state["qa_pick_sha"] = picked
+    attachment, parsed_document = next((a, d) for sha, a, d, *_ in entries if sha == picked)
     selected_hash = f"module-d:{attachment.sha256}"
     if st.session_state.get("qa_document_hash") != selected_hash:
         for state_key in ("qa_document", "qa_pdf_bytes"):
@@ -138,8 +142,6 @@ if options:
             st.session_state["qa_answer_cache"] = {}
         except Exception as exc:
             st.error(f"Không thể mở tệp đính kèm: {_safe_error(exc)}")
-    if st.session_state.get("qa_document_hash") == selected_hash:
-        st.success(f"Tài liệu {_display_name(parsed_document.filename)} đã qua kiểm tra an toàn.")
 else:
     # Không tái sử dụng tài liệu cũ khi D chưa chuyển tệp nào.
     for state_key in (
@@ -166,6 +168,16 @@ if document.pages and empty_pages / len(document.pages) > 0.5:
 
 left, right = st.columns([3, 2], gap="medium")
 with left:
+    rail, view = st.columns([1, 5], gap="small")
+with rail:  # cột ảnh trang: bấm để nhảy tới trang
+    _hash = st.session_state.get("qa_document_hash", "")
+    _sha = _hash.removeprefix("module-d:")
+    _att = next((a for sha, a, *_ in entries if sha == _sha), None) if entries else None
+    _page = _board.pages(_thumbs.page_tiles(_att.path, _sha, document) if _att else [], height=680,
+                         key="qa_pages")
+    if _page:
+        st.session_state["qa_goto"] = {"page": _page, "nonce": uuid4().hex}
+with view:
     try:
         saved_threads = st.session_state.get("qa_threads", {})
         highlights = [
@@ -174,7 +186,7 @@ with left:
             if thread.rects
         ]
         event = render_reader(
-            document,
+            _dc_replace(document, filename=_display_name(document.filename)),
             ask_enabled=bool(api_key),
             pdf_bytes=st.session_state.get("qa_pdf_bytes"),
             session_state=st.session_state,
