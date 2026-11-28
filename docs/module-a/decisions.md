@@ -1,5 +1,9 @@
 # Quyết định triển khai Module A
 
+## 2026-11-28 — Cho kéo tệp từ máy vào, nhưng vẫn qua cổng D
+
+Người dùng được kéo tệp từ máy vào trang Hỏi đáp. Tệp không đi thẳng vào reader: nó chạy qua đúng bộ quét tệp đính kèm của Module D (`scan_attachment`: kích thước, đuôi nguy hiểm, magic bytes, ZIP, macro). Chỉ tệp AN TOÀN mới được lưu vào thư mục riêng của tài khoản và xếp vào thư mục 📚 Tài liệu học; tệp nghi ngờ hoặc độc bị chặn kèm lý do. Sau đó A vẫn kiểm tra SHA-256 trước khi đọc như tệp từ email, nên nguyên tắc II (chặn tại cổng) được giữ. Quyết định ngày 2026-11-18 (không upload trực tiếp) được thay bằng quyết định này.
+
 ## 2026-11-18 — Chỉ nhận tài liệu qua cổng D
 
 Trang Q&A chỉ nhận `SafeAttachment` do Module D chuyển sau khi email được phép chuyển tiếp. A kiểm tra SHA-256 của file trước khi gọi `load_document_bytes` để tạo `ParsedDocument`; không cung cấp upload trực tiếp trên trang Q&A. Tệp chưa được D xác nhận không thể đi vào reader qua giao diện A.

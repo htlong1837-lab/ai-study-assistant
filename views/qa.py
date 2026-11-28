@@ -10,6 +10,7 @@ import streamlit as st
 from core import config
 from core.llm_client import LLMClient, get_client
 from modules.qa import QAService
+from modules.qa.file_readers import READABLE_EXT
 from modules.qa.loader import read_verified_attachment
 from modules.qa.messages import rejection_message
 from modules.qa.reader.component import render_reader
@@ -99,6 +100,29 @@ else:
 # verified_documents); trước khi mở, kiểm tra lại SHA-256 của tệp trên đĩa.
 # ---------------------------------------------------------------------------
 _board.listen(["assignment", "material"], key="listen_qa")  # Hộp thư vừa xếp tệp: chạy lại
+
+# Kéo tệp từ máy vào: vẫn đi qua bộ quét tệp của Module D, tệp an toàn vào thư mục Tài liệu học.
+_up_round = st.session_state.get("qa_upload_round", 0)
+_uploads = st.file_uploader(
+    "Kéo tệp từ máy vào đây", accept_multiple_files=True, key=f"qa_upload_{_up_round}",
+    type=sorted(ext.lstrip(".") for ext in READABLE_EXT), label_visibility="collapsed",
+    help="PDF, Word, Excel, PowerPoint, ảnh, văn bản… Tệp được quét an toàn như tệp đính kèm trong thư.")
+if _uploads:
+    _msgs, _last = [], None
+    for _f in _uploads:
+        _status, _info = _attachments.add_upload(ws, st.session_state, _f.name, _f.getvalue())
+        if _status == "ok":
+            _last = _info
+        else:
+            _msgs.append(_info)
+    st.session_state["qa_upload_round"] = _up_round + 1  # làm trống ô kéo thả cho lần sau
+    if _last:
+        st.session_state["qa_pick_sha"] = _last  # mở luôn tệp vừa kéo vào
+    st.session_state["qa_upload_msgs"] = _msgs
+    st.rerun()
+for _m in st.session_state.pop("qa_upload_msgs", []):
+    st.error(_m, icon="🛡️")
+
 _inbox_pairs = _attachments.qa_pairs(ws)
 _new = _attachments.arrivals([ref for *_, ref in _inbox_pairs], "qa")
 # Mỗi tệp: (mã, tệp đã quét, tài liệu đã đọc, tên hiển thị, nhãn phụ, mới tới?)
@@ -157,7 +181,7 @@ else:
 
 document = st.session_state.get("qa_document")
 if document is None:
-    st.info("Ở trang Hộp thư, kéo tệp vào thư mục **📝 Bài tập** hoặc **📚 Tài liệu học** để đọc và hỏi ở đây.")
+    st.info("Kéo tệp từ máy vào ô phía trên, hoặc ở trang Hộp thư kéo tệp vào thư mục **📝 Bài tập** hay **📚 Tài liệu học**.")
     st.stop()
 
 empty_pages = sum(len(p.text.strip()) < 20 for p in document.pages)

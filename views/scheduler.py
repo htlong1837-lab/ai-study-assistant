@@ -33,7 +33,6 @@ from views._shared import module_header
 
 module_header("📅 Lập lịch & nhắc nhở", "C")
 ws = _account.current()
-_attachments.schedule_inbox(ws)
 
 # ---------------------------------------------------------------- 1. Nhiệm vụ
 st.subheader("1. Nhiệm vụ")
@@ -126,7 +125,7 @@ def _timetable_from_image(upload) -> None:
             st.rerun()
 
 
-st.subheader("2. Thời khoá biểu")
+st.subheader("2. Thời khoá biểu & lịch thi")
 upload = st.file_uploader(
     "Tải thời khoá biểu: ảnh chụp, PDF hoặc CSV",
     type=["png", "jpg", "jpeg", "webp", "heic", "pdf", "csv"],
@@ -154,6 +153,7 @@ for err in tt_errors:
     st.warning(err)
 
 exams = [e for e in load_exams(ws) if e.end >= clock.now()]
+_attachments.schedule_inbox(ws)  # tệp lịch thi / TKB vừa xếp ở Hộp thư: mỗi tệp một dòng gọn
 if exams:
     st.markdown("##### 🧪 Lịch thi")
     for e in exams:
@@ -167,7 +167,6 @@ if exams:
             Repository(ws.db_path).set_task_status(f"exam-{e.key}", "cancelled")
             st.session_state.pop("sched", None)
             st.rerun()
-    st.caption("Thêm lịch thi: ở trang Hộp thư, chọn tệp lịch thi là **🧪 Lịch thi / kiểm tra**.")
 sessions = sessions + exams
 
 # ---------------------------------------------------------------- 3. Cài đặt

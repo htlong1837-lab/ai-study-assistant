@@ -180,6 +180,37 @@ def qa_pairs(ws) -> list[tuple]:
     return out
 
 
+UPLOAD_EMAIL_ID = "tai-len"  # "thư" giả cho tệp kéo từ máy vào (không có email gốc)
+
+
+def add_upload(ws, state, filename: str, data: bytes, folder: str = "material") -> tuple[str, str]:
+    """Tệp kéo từ máy vào Hỏi đáp: đi qua đúng bộ quét tệp đính kèm của Module D (nguyên tắc II).
+
+    Chỉ tệp AN TOÀN mới được lưu vào thư mục riêng của tài khoản và xếp vào ``folder``.
+    Trả (``"ok"`` | ``"blocked"`` | ``"unsupported"``, câu báo cho người dùng).
+    """
+    import hashlib
+
+    from modules.email_security.attachment_scanner import scan_attachment
+    from modules.qa.file_readers import READABLE_EXT
+
+    name = Path(filename or "tep").name.strip() or "tep"
+    if Path(name).suffix.lower() not in READABLE_EXT:
+        return "unsupported", f"{name}: chưa đọc được loại tệp này."
+    sha = hashlib.sha256(data).hexdigest()
+    dest = ws.attachments_dir / "tai-len" / f"{sha[:16]}_{name}"
+    result = scan_attachment(data, name, str(dest), UPLOAD_EMAIL_ID)
+    if result.status is not SafetyStatus.SAFE:
+        why = "; ".join(result.reasons[:2]) or "không qua được kiểm tra an toàn"
+        return "blocked", f"{name}: bị chặn ({why})."
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not dest.exists():
+        dest.write_bytes(data)
+    purpose.place(ws, state, sha, folder, path=str(dest), name=name, email_id=UPLOAD_EMAIL_ID,
+                  subject="Tải lên từ máy")
+    return "ok", sha
+
+
 def extraction_files(ws) -> list[tuple]:
     """Trang Trích xuất: tệp trong thư mục Bài tập, mỗi tệp một ô tích. Trả (tệp, tài liệu) được tích."""
     refs = purpose.placed(ws, ("assignment",))
@@ -206,12 +237,12 @@ def schedule_inbox(ws) -> None:
     if not refs:
         return
     new = arrivals(refs, "schedule")
-    st.subheader("📥 Từ Hộp thư: chờ bạn xác nhận")
     for ref in refs:
         with arrive_box(ref.sha256, ref.sha256 in new):
-            with st.container(border=True):
-                st.html(file_chip(ref, ref.sha256 in new))
-                st.caption(f"{purpose.label(ref.purpose)} · từ thư: {ref.subject}")
+            title = (f"{'🆕 ' if ref.sha256 in new else ''}{purpose.PURPOSES[ref.purpose][0]} {ref.name}"
+                     " · chờ bạn xác nhận")
+            with st.expander(title):
+                st.caption(f"Từ thư: {ref.subject}")
                 if ref.purpose == "exam":
                     _exam(ws, ref)
                 else:
@@ -251,7 +282,7 @@ def _exam(ws, a) -> None:
     if not rows:
         st.info("Chưa tự đọc được buổi thi nào trong tệp này (ảnh chụp hoặc bảng phức tạp). "
                 "Dùng Gemini để đọc, hoặc tự điền vào bảng.", icon="🔍")
-    with st.expander("Đọc bằng Gemini" if rows else "🔑 Đọc bằng Gemini", expanded=not rows):
+    if not rows or st.toggle("Đọc lại bằng Gemini", key=f"gem_on_{k}"):
         _gemini_rows(ws, a, k, lambda gen: exam_mod.read_exam_file(*_data_for_gemini(a), gen, clock.today()))
     st.caption("Kiểm tra từng buổi thi, sửa trực tiếp trong bảng. **Giờ ôn**: số giờ DP xếp để ôn trước buổi thi "
                "(0 = không xếp).")

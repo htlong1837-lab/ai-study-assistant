@@ -56,7 +56,7 @@ def test_qa_page_offers_only_safe_attachment_handoff(monkeypatch, tmp_path):
     app.session_state["safe_attachments"] = {attachment.sha256: attachment}
     app.session_state["verified_documents"] = {attachment.sha256: document}
     app.run()
-    assert not app.file_uploader  # không cho tải thẳng, chỉ nhận tệp qua D
+    assert len(app.file_uploader) == 1  # kéo tệp từ máy vào (vẫn qua bộ quét của D)
 
     assert not app.exception
     assert app.session_state["qa_pick_sha"] == sha  # dải tệp mở sẵn tệp đầu tiên
