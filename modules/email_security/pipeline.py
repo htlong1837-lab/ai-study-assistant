@@ -151,7 +151,13 @@ def _scan_urls(parsed: ParsedEmail, settings: Settings, vt: VirusTotalClient | N
             finding.status = max_status(old_status, vt_status)
 
     sender_reasons: list[Reason] = []
-    display_name, real_addr = parseaddr(parsed.sender or "")
+    raw_sender = (parsed.sender or "").strip()
+    display_name, real_addr = parseaddr(raw_sender)
+    if not real_addr and "<" in raw_sender and ">" in raw_sender:
+        m = re.match(r"^(.*)<([^<>]+)>", raw_sender)
+        if m:
+            display_name = m.group(1).strip().strip('"')
+            real_addr = m.group(2).strip()
     real_addr = real_addr.strip().lower()
     from_domain = real_addr.rsplit("@", 1)[-1] if "@" in real_addr else ""
 
