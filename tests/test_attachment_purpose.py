@@ -94,3 +94,19 @@ def test_only_sorted_files_reach_extraction_and_qa():
     intake = intake_from_d(state, list, list)
     assert [d.doc_id for d in intake.documents] == ["da"]
     assert [d.doc_id for _, d in verified_document_batches(state)] == ["da", "db"]
+
+
+def test_dropped_file_goes_through_d_scanner(tmp_path):
+    from views import _attachments
+
+    ws = workspace.for_user("sv@gmail.com", base=tmp_path)
+    state = {}
+    status, sha = _attachments.add_upload(ws, state, "slide.txt", "Chương 1: giới thiệu".encode())
+    assert status == "ok"
+    ref = purpose.placed(ws, ("material",))[0]
+    assert ref.sha256 == sha and ref.name == "slide.txt" and purpose.allows(state, sha, "qa")
+    status, msg = _attachments.add_upload(ws, state, "baitap.pdf.exe", b"MZ\x90\x00")
+    assert status in {"blocked", "unsupported"} and "baitap.pdf.exe" in msg
+    status, msg = _attachments.add_upload(ws, state, "de.pdf", b"MZ\x90\x00 not a pdf")  # giả dạng PDF
+    assert status == "blocked"
+    assert len(purpose.placed(ws)) == 1  # tệp bị chặn không được lưu

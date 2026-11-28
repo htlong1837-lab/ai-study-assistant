@@ -151,9 +151,10 @@
   }
 
   // ---- dải tệp đã duyệt (Hỏi đáp): bấm thẻ để mở tệp
-  let stripSel = null, pageOn = null;
+  let stripSel = null, stripArg = null, pageOn = null;
   function renderStrip() {
-    if (stripSel === null || !(args.items || []).some(i => i.sha === stripSel)) stripSel = args.selected;
+    // app đổi tệp đang mở (ví dụ vừa kéo tệp vào): theo app
+    if (args.selected !== stripArg || !(args.items || []).some(i => i.sha === stripSel)) { stripArg = args.selected; stripSel = args.selected; }
     root.innerHTML = '<div class="strip">' + (args.items || []).map(i =>
       '<div class="fc' + (i.sha === stripSel ? ' sel' : '') + '" data-file="' + esc(i.sha) + '" title="' + esc(i.name) + '">' +
       (i.new ? '<span class="nw">🆕 mới</span>' : '') +
