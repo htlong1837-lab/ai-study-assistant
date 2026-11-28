@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import re
 from datetime import timezone
+from email.utils import parseaddr
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -16,7 +16,7 @@ from .attachment_scanner import scan_attachment
 from .classifier import BaselineClassifier, LLMZeroShotClassifier
 from .config import Settings, get_settings
 from .models import AttachmentFinding, ParsedEmail, ProcessedEmail, Reason, UrlFinding
-from .parser import SavedAttachment, parse_eml
+from .parser import _slug_for_dir, parse_eml, save_attachment
 from .redact import redact_pii
 from .safety import aggregate_safety, can_forward_email, max_status
 from .summarizer import summarize_email
@@ -63,6 +63,12 @@ def _classify(
 # Chữ hiển thị trông như một URL/domain (vd "https://hust.edu.vn/login", "portal.hust.edu.vn")
 _LINK_TEXT_URL_RE = re.compile(
     r"^(?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$",
+    re.IGNORECASE,
+)
+
+# Địa chỉ email nằm trong display-name, vd: "phongdaotao@uni.edu.vn" <x@evil.top>
+_EMAIL_IN_TEXT_RE = re.compile(
+    r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}",
     re.IGNORECASE,
 )
 
@@ -121,30 +127,68 @@ def _scan_urls(parsed: ParsedEmail, settings: Settings, vt: VirusTotalClient | N
     findings = scan_urls(normalized, settings.domain_whitelist)
     findings = _apply_link_text_mismatch(parsed, findings)
     if vt:
+        vt_lookups = 0
         for finding in findings:
-            if finding.status is SafetyStatus.SUSPICIOUS:
-                old_status = finding.status
-                verify_url_with_vt(finding, client=vt)
-                # Ngưỡng cấu hình VT, đồng thời không để verdict sạch xóa heuristic.
-                rep = finding.reputation
-                vt_status = SafetyStatus.SAFE
-                if rep and rep.malicious >= settings.vt_malicious_threshold:
-                    vt_status = SafetyStatus.MALICIOUS
-                elif rep and (
-                    rep.malicious > 0
-                    or rep.suspicious >= settings.vt_suspicious_threshold
-                ):
-                    vt_status = SafetyStatus.SUSPICIOUS
-                finding.status = max_status(old_status, vt_status)
+            is_untrusted = finding.status is SafetyStatus.SUSPICIOUS or any(
+                r.code == "NOT_WHITELISTED" for r in finding.reasons
+            )
+            if not is_untrusted or finding.status is SafetyStatus.MALICIOUS:
+                continue
+            if vt_lookups >= 4:
+                break
+            vt_lookups += 1
+            old_status = finding.status
+            verify_url_with_vt(finding, client=vt, force_vt=True)
+            rep = finding.reputation
+            vt_status = SafetyStatus.SAFE
+            if rep and rep.malicious >= settings.vt_malicious_threshold:
+                vt_status = SafetyStatus.MALICIOUS
+            elif rep and (
+                rep.malicious > 0
+                or rep.suspicious >= settings.vt_suspicious_threshold
+            ):
+                vt_status = SafetyStatus.SUSPICIOUS
+            finding.status = max_status(old_status, vt_status)
 
     sender_reasons: list[Reason] = []
-    sender = scan_url(parsed.sender) if "://" in parsed.sender else None
-    if sender:
-        sender_reasons.extend(sender.reasons)
-    if parsed.reply_to and parsed.sender:
-        from_domain = parsed.sender.rsplit("@", 1)[-1].lower().strip(" >")
-        reply_domain = parsed.reply_to.rsplit("@", 1)[-1].lower().strip(" >")
-        if from_domain and reply_domain and from_domain != reply_domain:
+    display_name, real_addr = parseaddr(parsed.sender or "")
+    real_addr = real_addr.strip().lower()
+    from_domain = real_addr.rsplit("@", 1)[-1] if "@" in real_addr else ""
+
+    # quét domain người gửi theo cùng luật lookalike/punycode như URL
+    if from_domain and "." in from_domain:
+        sender_finding = scan_url(f"https://{from_domain}", settings.domain_whitelist)
+        if sender_finding.status is not SafetyStatus.SAFE:
+            for r in sender_finding.reasons:
+                if r.code == "NOT_WHITELISTED":
+                    continue
+                code = (
+                    "SENDER_DOMAIN_SPOOFING"
+                    if sender_finding.status is SafetyStatus.MALICIOUS
+                    else r.code
+                )
+                sender_reasons.append(Reason(code, f"Người gửi: {r.message}"))
+
+    # A8: kiểm tra display-name giả mạo địa chỉ email khác
+    if display_name and real_addr:
+        for fake_addr in _EMAIL_IN_TEXT_RE.findall(display_name):
+            if fake_addr.lower() != real_addr:
+                sender_reasons.append(
+                    Reason(
+                        "DISPLAY_NAME_SPOOF",
+                        f"Tên hiển thị chứa địa chỉ '{fake_addr}' khác với người gửi thật '{real_addr}'.",
+                    )
+                )
+                break
+
+    if parsed.reply_to and from_domain:
+        _, reply_addr = parseaddr(parsed.reply_to)
+        reply_domain = (
+            reply_addr.strip().lower().rsplit("@", 1)[-1]
+            if "@" in reply_addr
+            else ""
+        )
+        if reply_domain and from_domain != reply_domain:
             sender_reasons.append(
                 Reason("REPLY_TO_MISMATCH", "Reply-To khác tên miền người gửi.")
             )
@@ -160,30 +204,23 @@ def _scan_urls(parsed: ParsedEmail, settings: Settings, vt: VirusTotalClient | N
 
 def _scan_attachments(
     parsed: ParsedEmail,
-    saved: list[SavedAttachment],
     settings: Settings,
     vt: VirusTotalClient | None,
+    *,
+    save_files: bool = True,
 ) -> list[AttachmentFinding]:
-    # Ghép tệp đã lưu với từng đính kèm theo SHA-256 (plan B4), KHÔNG theo tên file:
-    # tên có thể trùng, hoặc bị làm sạch/cắt khi lưu nên không còn khớp tên gốc.
-    pool = list(saved)
+    """Quét tệp đính kèm trước khi ghi đĩa (plan D2): tệp MALICIOUS không bao giờ lưu xuống đĩa."""
     results: list[AttachmentFinding] = []
+    email_slug = _slug_for_dir(parsed.message_id)
+
     for item in parsed.raw_attachments:
         filename = str(item.get("filename") or "attachment")
         content = item.get("content") or b""
-        saved_item = None
-        if content:
-            sha = hashlib.sha256(content).hexdigest()
-            for idx, candidate in enumerate(pool):
-                if candidate.sha256 == sha:
-                    saved_item = pool.pop(idx)
-                    break
-        path = saved_item.path if saved_item else ""
         if item.get("oversized"):
             results.append(
                 AttachmentFinding(
                     filename,
-                    path,
+                    "",
                     "",
                     0,
                     SafetyStatus.SUSPICIOUS,
@@ -196,18 +233,23 @@ def _scan_attachments(
                 )
             )
             continue
+
         result = scan_attachment(
             content,
             filename,
-            path,
+            "",
             parsed.message_id,
             max_bytes=settings.attach_max_bytes,
         )
         finding = result.to_finding()
         finding.size = len(content)
-        if vt and finding.status is SafetyStatus.SUSPICIOUS:
+
+        # A6: tra VT cho mọi tệp chưa MALICIOUS (kể cả SAFE)
+        if vt and finding.status is not SafetyStatus.MALICIOUS and finding.sha256:
             old_status = finding.status
-            verify_attachment_with_vt(finding, client=vt, email_id=parsed.message_id)
+            verify_attachment_with_vt(
+                finding, client=vt, email_id=parsed.message_id, force_vt=True
+            )
             rep = finding.reputation
             vt_status = SafetyStatus.SAFE
             if rep and rep.malicious >= settings.vt_malicious_threshold:
@@ -217,6 +259,16 @@ def _scan_attachments(
             ):
                 vt_status = SafetyStatus.SUSPICIOUS
             finding.status = max_status(old_status, vt_status)
+
+        # D2: chỉ ghi đĩa khi tệp KHÔNG phải MALICIOUS
+        if save_files and content and finding.status is not SafetyStatus.MALICIOUS:
+            saved_item = save_attachment(
+                filename, content, email_slug, settings.attachments_dir
+            )
+            finding.path = saved_item.path
+        else:
+            finding.path = ""
+
         results.append(finding)
     return results
 
@@ -232,23 +284,28 @@ def process_email(
         logger.error("Không đọc được file .eml '%s': %s", raw, exc)
         raw_bytes = b""
 
-    parsed, saved = parse_eml(
+    # không lưu tệp đính kèm khi parse; chỉ lưu sau khi quét xong và không MALICIOUS.
+    parsed, _ = parse_eml(
         raw_bytes,
         attachments_dir=cfg.attachments_dir,
         max_attach_bytes=cfg.attach_max_bytes,
-        save_attachments=bool(raw_bytes),
+        save_attachments=False,
     )
     vt = (
         VirusTotalClient(api_key=cfg.virustotal_api_key) if cfg.has_virustotal else None
     )
     url_findings, sender_reasons = _scan_urls(parsed, cfg, vt)
-    attachment_findings = _scan_attachments(parsed, saved, cfg, vt)
+    attachment_findings = _scan_attachments(
+        parsed, cfg, vt, save_files=bool(raw_bytes)
+    )
     pre_statuses = [f.status for f in url_findings] + [
         f.status for f in attachment_findings
     ]
     # Email rỗng/hỏng → fail-closed (A5): ghi lý do và coi là SUSPICIOUS
     sender_reasons.extend(parsed.warnings)
-    if sender_reasons:
+    if any(r.code == "SENDER_DOMAIN_SPOOFING" for r in sender_reasons):
+        pre_statuses.append(SafetyStatus.MALICIOUS)
+    elif sender_reasons:
         pre_statuses.append(SafetyStatus.SUSPICIOUS)
     safety_pre = aggregate_safety(*pre_statuses)
 
@@ -278,6 +335,17 @@ def process_email(
     received_at = parsed.received_at
     if received_at.tzinfo is None:
         received_at = received_at.replace(tzinfo=timezone.utc)
+
+    # loại đường dẫn tệp không an toàn khỏi ClassifiedEmail.attachments
+    safe_attachment_paths = (
+        [
+            f.path
+            for f in attachment_findings
+            if f.status is SafetyStatus.SAFE and f.path
+        ]
+        if safety is not SafetyStatus.MALICIOUS
+        else []
+    )
     classified = ClassifiedEmail(
         id=parsed.message_id,
         sender=parsed.sender,
@@ -287,7 +355,7 @@ def process_email(
         label=label,
         safety=safety,
         summary=summary,
-        attachments=[a.path for a in saved if a.path],
+        attachments=safe_attachment_paths,
         label_confidence=confidence,
     )
     safe_attachments = []
