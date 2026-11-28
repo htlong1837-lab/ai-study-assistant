@@ -37,6 +37,26 @@ def _get_baseline() -> BaselineClassifier:
     return _CLASSIFIER
 
 
+# Một client VT dùng chung cho cả tiến trình: chung bộ giới hạn 4 request/phút và một kết nối
+# cache SQLite (trước đây mỗi thư tạo client mới → không giới hạn được giữa các thư, rò kết nối).
+_VT_MAX_WAIT_SECONDS = 3.0  # quá số giây này thì bỏ lượt tra, không ngủ trong luồng giao diện
+_VT_CLIENTS: dict[tuple[int, str], object] = {}
+
+
+def _get_vt(api_key: str):
+    factory = VirusTotalClient
+    key = (id(factory), api_key)
+    client = _VT_CLIENTS.get(key)
+    if client is None:
+        client = factory(api_key=api_key)
+        try:
+            client.max_wait = _VT_MAX_WAIT_SECONDS
+        except Exception:  # noqa: BLE001 — client giả trong test có thể không cho gán
+            pass
+        _VT_CLIENTS[key] = client
+    return client
+
+
 def _classify(
     parsed: ParsedEmail, *, allow_llm: bool, settings: Settings
 ) -> tuple[EmailLabel, float, str]:
@@ -73,6 +93,13 @@ _EMAIL_IN_TEXT_RE = re.compile(
 )
 
 
+# Chữ hiển thị chỉ là tên tệp (BTL2.pdf, slide.pptx) chứ không phải tên miền → không so với href.
+_FILE_EXT_TLDS = frozenset(
+    {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "zip", "rar", "7z",
+     "png", "jpg", "jpeg", "gif", "webp", "mp4", "mp3", "md", "json", "py", "js", "html", "htm"}
+)
+
+
 def _host_of(url: str) -> str:
     raw = url.strip()
     if not re.match(r"^[a-z][a-z0-9+.-]*://", raw, re.IGNORECASE):
@@ -99,6 +126,11 @@ def _apply_link_text_mismatch(
         shown, real = _host_of(text), _host_of(norm_href)
         if not shown or not real or shown == real:
             continue
+        has_scheme_or_www = bool(re.match(r"^(?:https?://|www\.)", text, re.IGNORECASE))
+        if shown.rsplit(".", 1)[-1] in _FILE_EXT_TLDS and not has_scheme_or_www:
+            continue  # "BTL2.pdf" là tên tệp
+        if real.endswith("." + shown) or shown.endswith("." + real):
+            continue  # cùng miền (portal.hust.edu.vn ↔ hust.edu.vn)
         reason = Reason(
             "LINK_TEXT_MISMATCH",
             f"Liên kết hiển thị '{shown}' nhưng thực sự dẫn tới '{real}'.",
@@ -297,9 +329,7 @@ def process_email(
         max_attach_bytes=cfg.attach_max_bytes,
         save_attachments=False,
     )
-    vt = (
-        VirusTotalClient(api_key=cfg.virustotal_api_key) if cfg.has_virustotal else None
-    )
+    vt = _get_vt(cfg.virustotal_api_key) if cfg.has_virustotal else None
     url_findings, sender_reasons = _scan_urls(parsed, cfg, vt)
     attachment_findings = _scan_attachments(
         parsed, cfg, vt, save_files=bool(raw_bytes)
