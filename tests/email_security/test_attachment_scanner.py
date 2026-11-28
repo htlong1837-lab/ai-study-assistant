@@ -756,15 +756,15 @@ class TestEdgeCases:
         )
         assert result.status == SafetyStatus.SAFE
 
-    def test_no_extension_file_safe(self) -> None:
-        """File không có đuôi, nội dung thường → không có rule nào khớp → SAFE."""
+    def test_no_extension_file_suspicious(self) -> None:
+        """File không có đuôi → không nằm trong allowlist → SUSPICIOUS (plan A3: không mặc định SAFE)."""
         result = scan_attachment(
             b"just some text content",
             "README",
             "data/real/e1/README",
             EMAIL_ID,
         )
-        assert result.status == SafetyStatus.SAFE
+        assert result.status == SafetyStatus.SUSPICIOUS
 
     def test_pe_magic_on_no_ext_file_malicious(self) -> None:
         """MZ magic + file không có đuôi → MALICIOUS (vẫn là file thực thi)."""
