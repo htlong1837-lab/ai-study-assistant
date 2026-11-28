@@ -6,7 +6,7 @@ const send = value => window.parent.postMessage({isStreamlitMessage:true,type:"s
 const ready = () => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:componentReady",apiVersion:1},"*");
 const height = () => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setFrameHeight",height:document.body.scrollHeight},"*");
 const root=document.getElementById("pages"), toolbar=document.getElementById("toolbar");
-let args={}, pdf=null, loadingTask=null, renderObserver=null, selectionText="", requestedPdf=false, pdfBytes=null, zoom=1;
+let args={}, pdf=null, loadingTask=null, pdfLoading=false, renderObserver=null, selectionText="", requestedPdf=false, pdfBytes=null, zoom=1;
 const eventId=()=>newEventId();
 const pageInput=document.getElementById("pageNumber"),pageCount=document.getElementById("pageCount");
 function goToPage(number){
@@ -29,9 +29,9 @@ function selectionRects(sel){
 async function renderPdf(bytes){
   if(renderObserver)renderObserver.disconnect();
   if(loadingTask) await loadingTask.destroy().catch(()=>{});
-  root.replaceChildren(); pdf=null;
+  root.replaceChildren(); pdf=null; pdfLoading=true;
   loadingTask=pdfjs.getDocument({data:bytes,isEvalSupported:false,enableScripting:false,stopAtErrors:false});
-  pdf=await loadingTask.promise;
+  try{pdf=await loadingTask.promise}finally{pdfLoading=false}
   pageCount.textContent=`/ ${pdf.numPages}`;goToPage(Number(pageInput.value)||1);
   const slots=[];
   const firstPage=await pdf.getPage(1), firstBase=firstPage.getViewport({scale:1});
@@ -95,10 +95,10 @@ async function doGoto(go){
 
 function render(next){
   args=next||{};document.getElementById("status").textContent=args.filename||"";document.getElementById("error").textContent="";
-  if(args.pdf_b64){window.renderedDoc=args.doc_id;requestedPdf=false;const binary=atob(args.pdf_b64),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);pdfBytes=bytes;renderPdf(bytes).then(()=>doGoto(args.goto)).catch(showError)}
+  if(args.pdf_b64){window.renderedDoc=args.doc_id;requestedPdf=false;const binary=atob(args.pdf_b64),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);pdfBytes=bytes;renderPdf(bytes).then(()=>doGoto(args.goto)).catch(e=>{if(!/abort/i.test(String(e&&((e.name||"")+(e.message||"")))))showError(e)})}
   else {
     if(args.doc_id!==window.renderedDoc){window.renderedDoc=args.doc_id;if((args.pages||[]).length)renderText(args.pages)}
-    if(!pdf&&args.filename?.toLowerCase().endsWith(".pdf")&&!requestedPdf){requestedPdf=true;send({event_id:eventId(),type:"need_pdf",doc_id:args.doc_id})}
+    if(!pdf&&!pdfLoading&&args.filename?.toLowerCase().endsWith(".pdf")&&!requestedPdf){requestedPdf=true;send({event_id:eventId(),type:"need_pdf",doc_id:args.doc_id})}
     else {root.querySelectorAll(".page").forEach(paintHighlights);doGoto(args.goto)}
   }
 }
