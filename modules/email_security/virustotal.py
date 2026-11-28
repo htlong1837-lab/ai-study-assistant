@@ -217,6 +217,10 @@ class VirusTotalCache:
 # ---------------------------------------------------------------------------
 
 
+class RateLimitSkipped(Exception):
+    """Phải chờ quá lâu mới được gọi VT → bỏ lượt tra này thay vì treo giao diện (plan C1)."""
+
+
 class RateLimiter:
     """Giới hạn tần suất gọi API VirusTotal (mặc định 4 request/phút cho gói miễn phí)."""
 
@@ -232,8 +236,12 @@ class RateLimiter:
         self._timestamps: list[float] = []
         self._lock = threading.Lock()
 
-    def acquire(self) -> float:
-        """Chờ nếu cần để không vượt quá giới hạn tần suất. Trả về thời gian đã đợi (giây)."""
+    def acquire(self, max_wait: float | None = None) -> float:
+        """Chờ nếu cần để không vượt quá giới hạn tần suất. Trả về thời gian đã đợi (giây).
+
+        ``max_wait``: nếu phải chờ lâu hơn số giây này thì ném ``RateLimitSkipped`` (không ngủ).
+        ``None`` = chờ bao lâu cũng được (hành vi cũ).
+        """
         if not self.enabled or self.max_requests <= 0:
             return 0.0
 
@@ -247,6 +255,8 @@ class RateLimiter:
             if len(self._timestamps) >= self.max_requests:
                 oldest = self._timestamps[0]
                 wait_time = self.period_seconds - (now - oldest)
+                if wait_time > 0 and max_wait is not None and wait_time > max_wait:
+                    raise RateLimitSkipped(f"cần chờ {wait_time:.0f}s")
                 if wait_time > 0:
                     time.sleep(wait_time)
                     slept = wait_time
@@ -321,6 +331,9 @@ class VirusTotalClient:
             enabled=enable_rate_limit,
         )
         self.timeout = timeout
+        # None = chờ bộ giới hạn bao lâu cũng được (mặc định, giữ hành vi cũ).
+        # Pipeline đặt số nhỏ để không treo giao diện; quá hạn thì trả "rate_limited".
+        self.max_wait: float | None = None
 
     def _from_cache(self, cached: dict[str, Any]) -> VTReputation:
         if cached.get("not_found"):
@@ -420,7 +433,18 @@ class VirusTotalClient:
         self, resource_type: str, resource_key: str, endpoint: str
     ) -> VTReputation:
         """Thực hiện HTTP GET tới VirusTotal API v3, bắt lỗi và lưu cache nếu thành công."""
-        self.rate_limiter.acquire()
+        try:
+            self.rate_limiter.acquire(max_wait=self.max_wait)
+        except RateLimitSkipped:
+            # Không gọi mạng, không cache: lần sau còn tra lại được.
+            return VTReputation(
+                status=None,
+                malicious=0,
+                suspicious=0,
+                harmless=0,
+                source="virustotal",
+                error="rate_limited",
+            )
 
         req = urllib.request.Request(
             endpoint,
