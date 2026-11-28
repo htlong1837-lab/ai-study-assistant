@@ -4,11 +4,10 @@ Các tính năng chính:
   1. Quản lý API key: Đọc VIRUSTOTAL_API_KEY từ biến môi trường (.env / os.getenv).
      Nếu thiếu key -> không crash, tự động fallback về heuristic kèm ghi chú.
   2. Cache SQLite (mặc định data/vt_cache.sqlite hoặc :memory: khi test)
-     tránh gọi lại API trùng lặp với TTL (mặc định 24h = 86400s).
+     tránh gọi lại API trùng lặp với TTL (mặc định 24h = 86400s; 404 cache ngắn hạn 1h = 3600s).
   3. Rate Limiter: Giới hạn tối đa 4 request/phút (gói miễn phí của VirusTotal),
      có thể tắt delay khi chạy test (enable_rate_limit=False).
-  4. Heuristic chạy trước, chỉ tra VirusTotal khi nghi ngờ (SafetyStatus.SUSPICIOUS).
-  5. Quy đổi chỉ số phát hiện:
+  4. Quy đổi chỉ số phát hiện:
      - malicious >= 2 -> SafetyStatus.MALICIOUS
      - malicious == 1 hoặc suspicious >= 1 -> SafetyStatus.SUSPICIOUS
      - ngược lại -> SafetyStatus.SAFE
@@ -42,6 +41,8 @@ VT_FILE_ENDPOINT = "https://www.virustotal.com/api/v3/files/{sha256}"
 
 DEFAULT_CACHE_PATH = "data/vt_cache.sqlite"
 DEFAULT_TTL_SECONDS = 86400  # 24 giờ
+DEFAULT_NOT_FOUND_TTL_SECONDS = 3600  # 1 giờ cho kết quả 404 (plan C1)
+_NOT_FOUND_SENTINEL = -1
 
 
 # ---------------------------------------------------------------------------
@@ -84,9 +85,11 @@ class VirusTotalCache:
         self,
         db_path: str | Path = DEFAULT_CACHE_PATH,
         ttl_seconds: int = DEFAULT_TTL_SECONDS,
+        not_found_ttl_seconds: int = DEFAULT_NOT_FOUND_TTL_SECONDS,
     ):
         self.db_path = str(db_path)
         self.ttl_seconds = ttl_seconds
+        self.not_found_ttl_seconds = not_found_ttl_seconds
         self._lock = threading.Lock()
 
         if self.db_path != ":memory:":
@@ -131,17 +134,19 @@ class VirusTotalCache:
                 return None
 
             malicious_count, suspicious_count, harmless_count, checked_at = row
-            # Kiểm tra thời hạn sống của cache (TTL)
-            if time.time() - checked_at > self.ttl_seconds:
+            is_not_found = malicious_count == _NOT_FOUND_SENTINEL
+            ttl = self.not_found_ttl_seconds if is_not_found else self.ttl_seconds
+            if time.time() - checked_at > ttl:
                 return None
 
             return {
                 "resource_type": resource_type,
                 "resource_key": resource_key,
-                "malicious_count": malicious_count,
+                "malicious_count": 0 if is_not_found else malicious_count,
                 "suspicious_count": suspicious_count,
                 "harmless_count": harmless_count,
                 "checked_at": checked_at,
+                "not_found": is_not_found,
             }
 
     def set(
@@ -182,6 +187,22 @@ class VirusTotalCache:
                     ),
                 )
 
+    def set_not_found(
+        self,
+        resource_type: str,
+        resource_key: str,
+        checked_at: float | None = None,
+    ) -> None:
+        """Lưu kết quả 404 (chưa có dữ liệu trên VT) với TTL ngắn hạn."""
+        self.set(
+            resource_type,
+            resource_key,
+            _NOT_FOUND_SENTINEL,
+            0,
+            0,
+            checked_at=checked_at,
+        )
+
     def close(self) -> None:
         """Đóng kết nối cơ sở dữ liệu."""
         with self._lock:
@@ -218,7 +239,6 @@ class RateLimiter:
 
         with self._lock:
             now = time.time()
-            # Dọn dẹp các mốc thời gian ngoài chu kỳ quan sát
             self._timestamps = [
                 t for t in self._timestamps if now - t < self.period_seconds
             ]
@@ -277,6 +297,7 @@ class VirusTotalClient:
         cache: VirusTotalCache | None = None,
         db_path: str | Path = DEFAULT_CACHE_PATH,
         ttl_seconds: int = DEFAULT_TTL_SECONDS,
+        not_found_ttl_seconds: int = DEFAULT_NOT_FOUND_TTL_SECONDS,
         enable_rate_limit: bool = True,
         max_requests: int = 4,
         period_seconds: float = 60.0,
@@ -289,13 +310,39 @@ class VirusTotalClient:
                 "VIRUSTOTAL_API_KEY", Settings().virustotal_api_key
             ).strip()
 
-        self.cache = cache or VirusTotalCache(db_path=db_path, ttl_seconds=ttl_seconds)
+        self.cache = cache or VirusTotalCache(
+            db_path=db_path,
+            ttl_seconds=ttl_seconds,
+            not_found_ttl_seconds=not_found_ttl_seconds,
+        )
         self.rate_limiter = RateLimiter(
             max_requests=max_requests,
             period_seconds=period_seconds,
             enabled=enable_rate_limit,
         )
         self.timeout = timeout
+
+    def _from_cache(self, cached: dict[str, Any]) -> VTReputation:
+        if cached.get("not_found"):
+            return VTReputation(
+                status=None,
+                malicious=0,
+                suspicious=0,
+                harmless=0,
+                source="virustotal_cache",
+                error="not_found",
+            )
+        m = cached["malicious_count"]
+        s = cached["suspicious_count"]
+        h = cached["harmless_count"]
+        return VTReputation(
+            status=map_vt_stats_to_status(m, s),
+            malicious=m,
+            suspicious=s,
+            harmless=h,
+            source="virustotal_cache",
+            error=None,
+        )
 
     def lookup_url(self, url: str) -> VTReputation:
         """Tra cứu độ uy tín của một URL trên VirusTotal v3."""
@@ -313,17 +360,7 @@ class VirusTotalClient:
         # 1. Kiểm tra cache
         cached = self.cache.get("url", clean_url)
         if cached is not None:
-            m = cached["malicious_count"]
-            s = cached["suspicious_count"]
-            h = cached["harmless_count"]
-            return VTReputation(
-                status=map_vt_stats_to_status(m, s),
-                malicious=m,
-                suspicious=s,
-                harmless=h,
-                source="virustotal_cache",
-                error=None,
-            )
+            return self._from_cache(cached)
 
         # 2. Kiểm tra API key
         if not self.api_key:
@@ -360,17 +397,7 @@ class VirusTotalClient:
         # 1. Kiểm tra cache
         cached = self.cache.get("sha256", clean_sha)
         if cached is not None:
-            m = cached["malicious_count"]
-            s = cached["suspicious_count"]
-            h = cached["harmless_count"]
-            return VTReputation(
-                status=map_vt_stats_to_status(m, s),
-                malicious=m,
-                suspicious=s,
-                harmless=h,
-                source="virustotal_cache",
-                error=None,
-            )
+            return self._from_cache(cached)
 
         # 2. Kiểm tra API key
         if not self.api_key:
@@ -436,6 +463,8 @@ class VirusTotalClient:
         except urllib.error.HTTPError as exc:
             logger.warning("[VirusTotal] HTTPError %d for %s", exc.code, endpoint)
             if exc.code == 404:
+                # Cache 404 ngắn hạn để tránh lặp lại request vô ích (plan C1)
+                self.cache.set_not_found(resource_type, resource_key)
                 return VTReputation(
                     status=None,
                     malicious=0,
@@ -517,12 +546,7 @@ def lookup_url_reputation(
     timeout: float = 10.0,
     client: VirusTotalClient | None = None,
 ) -> VTReputation:
-    """Tra cứu thông tin danh tiếng của URL qua VirusTotal v3 API.
-
-    Returns:
-        VTReputation có thể đọc trực tiếp (rep.status, rep.malicious)
-        hoặc giải nén dạng tuple (status, rep = lookup_url_reputation(...)).
-    """
+    """Tra cứu thông tin danh tiếng của URL qua VirusTotal v3 API."""
     if client is not None:
         return client.lookup_url(url)
 
@@ -543,11 +567,7 @@ def lookup_file_hash(
     timeout: float = 10.0,
     client: VirusTotalClient | None = None,
 ) -> VTReputation:
-    """Tra cứu thông tin danh tiếng của mã băm SHA-256 qua VirusTotal v3 API.
-
-    Returns:
-        VTReputation có thể đọc trực tiếp hoặc giải nén dạng tuple.
-    """
+    """Tra cứu thông tin danh tiếng của mã băm SHA-256 qua VirusTotal v3 API."""
     if client is not None:
         return client.lookup_file(sha256)
 
@@ -575,11 +595,7 @@ def verify_url_with_vt(
     timeout: float = 10.0,
     client: VirusTotalClient | None = None,
 ) -> UrlFinding:
-    """Xác thực URL với VirusTotal khi kết quả Heuristic ở mức nghi ngờ (SUSPICIOUS).
-
-    Chỉ gọi VirusTotal API khi heuristic_result.status == SafetyStatus.SUSPICIOUS
-    (bỏ qua nếu đã SAFE hoặc MALICIOUS, trừ khi force_vt=True).
-    """
+    """Xác thực URL với VirusTotal."""
     if heuristic_result.status != SafetyStatus.SUSPICIOUS and not force_vt:
         return heuristic_result
 
@@ -660,13 +676,7 @@ def verify_attachment_with_vt(
     timeout: float = 10.0,
     client: VirusTotalClient | None = None,
 ) -> AttachmentScanResult | AttachmentFinding:
-    """Xác thực file đính kèm với VirusTotal khi kết quả quét Heuristic ở mức nghi ngờ (SUSPICIOUS).
-
-    Chỉ gọi VirusTotal API khi scan_result.status == SafetyStatus.SUSPICIOUS
-    (bỏ qua nếu đã SAFE hoặc MALICIOUS, trừ khi force_vt=True).
-    Tuân thủ nguyên tắc "Chặn tại cổng": nếu VirusTotal kết luận MALICIOUS, lập tức
-    hủy bỏ SafeAttachment (đặt None).
-    """
+    """Xác thực file đính kèm với VirusTotal."""
     if scan_result.status != SafetyStatus.SUSPICIOUS and not force_vt:
         return scan_result
 
@@ -714,7 +724,6 @@ def verify_attachment_with_vt(
                 scan_result.reasons.append(
                     f"VirusTotal xác nhận an toàn ({rep.harmless} engine không phát hiện)."
                 )
-                # Nếu chưa có SafeAttachment và có email_id, tạo mới
                 if scan_result.safe_attachment is None and email_id:
                     try:
                         scan_result.safe_attachment = SafeAttachment(

@@ -24,7 +24,6 @@ import logging
 import unicodedata
 import zipfile
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from core.contracts import SafeAttachment, SafetyStatus
 
