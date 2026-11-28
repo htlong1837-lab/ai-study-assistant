@@ -28,11 +28,12 @@ from modules.scheduler.timetable_image import (
     to_csv as tt_to_csv,
 )
 from modules.scheduler.progress import ProgressStore, block_key
-from views import _account, _gemini, _planner, _timeline, _ui
+from views import _account, _attachments, _gemini, _planner, _timeline, _ui
 from views._shared import module_header
 
 module_header("📅 Lập lịch & nhắc nhở", "C")
 ws = _account.current()
+_attachments.schedule_inbox(ws)
 
 # ---------------------------------------------------------------- 1. Nhiệm vụ
 st.subheader("1. Nhiệm vụ")

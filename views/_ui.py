@@ -254,7 +254,7 @@ MOTION_JS = """
 <div class="nh-invisible" data-run="__RUN__"></div>
 <script>
 (function () {
-  const V = 'dp-motion-8';
+  const V = 'dp-motion-9';
   if (!window.__dpMotion || window.__dpMotion.v !== V) {
     if (window.__dpMotion && window.__dpMotion.destroy) window.__dpMotion.destroy();
     window.__dpMotion = install(V, __CURSORS__);
@@ -474,13 +474,18 @@ MOTION_JS = """
         {duration: 480, easing: 'ease-out', fill: 'forwards'}).finished.then(() => r.remove(), () => r.remove());
     }
     function animating() { return S.cursors.some(c => c.busy); }
+    // Tệp vừa được xếp ở Hộp thư tới trang này: con trỏ "Hộp thư" mang vào từ phía thanh bên.
+    function arriving(el) {
+      return !!(el.closest('[class*="st-key-arrive_"]') || el.querySelector('[class*="st-key-arrive_"]'));
+    }
 
     // ---- mang khối từ ngoài màn hình vào
     function carry(els, frames) {
       overlay();
       const byTop = (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top;
       // Vẽ khung trước, rồi mới mang nội dung vào.
-      (frames || []).sort(byTop).concat(els.sort(byTop)).forEach(el => {
+      const order = (a, b) => (arriving(b) - arriving(a)) || byTop(a, b);
+      (frames || []).sort(byTop).concat(els.sort(order)).forEach(el => {
         if (!S.queue.includes(el) && !S.cursors.some(c => c.holding === el)) S.queue.push(el);
       });
       let k = 0;
@@ -513,7 +518,8 @@ MOTION_JS = """
       const r = el.getBoundingClientRect();
       const gx = r.left + Math.min(36, r.width * .3), gy = r.top + Math.min(16, r.height * .4);
       let dx, dy = (Math.random() - .5) * 140;
-      if (r.top > H * .62) { dx = (Math.random() - .5) * 200; dy = H - r.top + 50; }
+      if (arriving(el)) { dx = -(r.right + 60); dy = (Math.random() - .5) * 60; }
+      else if (r.top > H * .62) { dx = (Math.random() - .5) * 200; dy = H - r.top + 50; }
       else if (r.left + r.width / 2 < W / 2) dx = -(r.right + 60);
       else dx = W - r.left + 60;
       // Ra ngoài lấy khối (con trỏ đang khuất thì đặt luôn ở chỗ lấy).
