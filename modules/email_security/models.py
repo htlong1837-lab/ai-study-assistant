@@ -93,6 +93,7 @@ class ParsedEmail:
     raw_attachments: list[
         dict
     ]  # [{"filename": str, "content": bytes, "mimetype": str}]
+    warnings: list[Reason] = field(default_factory=list)  # vd UNREADABLE_EMAIL
 
 
 @dataclass

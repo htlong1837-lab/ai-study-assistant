@@ -30,6 +30,13 @@ def _parse_int(raw: str, default: int) -> int:
         return default
 
 
+def _parse_float(raw: str, default: float) -> float:
+    try:
+        return float(raw)
+    except (ValueError, TypeError):
+        return default
+
+
 @dataclass
 class Settings:
     """Toàn bộ tham số cấu hình Module D.
@@ -45,6 +52,15 @@ class Settings:
     )
     vt_suspicious_threshold: int = field(
         default_factory=lambda: _parse_int(_env("VT_SUSPICIOUS_THRESHOLD", "5"), 5)
+    )
+
+    # --- Nhãn phishing chỉ nâng safety khi độ tin cậy >= ngưỡng (B2) ---
+    # Classifier nhỏ (4 lớp) cho confidence ~0.25-0.36 ≈ ngẫu nhiên; dưới ngưỡng thì
+    # vẫn lưu nhãn + confidence nhưng không tự đẩy thư vào "chờ duyệt".
+    phishing_confidence_threshold: float = field(
+        default_factory=lambda: _parse_float(
+            _env("EMAIL_PHISHING_CONF_THRESHOLD", "0.5"), 0.5
+        )
     )
 
     # --- Domain whitelist ---

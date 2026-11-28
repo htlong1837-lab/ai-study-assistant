@@ -2,12 +2,13 @@
 
 Luồng kiểm tra (theo plan_module_d.md § 6.3):
   1. Kiểm tra kích thước → SUSPICIOUS (không lưu, không kiểm tra tiếp)
-  2. Kiểm tra đuôi kép / đuôi cuối ∈ denylist cứng → MALICIOUS
+  2. Chuẩn hoá tên file (bỏ ký tự điều khiển/NUL, dấu chấm + khoảng trắng ở cuối,
+     chữ thường), rồi kiểm tra MỌI phần đuôi ∈ denylist cứng → MALICIOUS
   3. Kiểm tra magic bytes (PE, ELF, Mach-O) → MALICIOUS
   4. Kiểm tra header PDF mismatch → SUSPICIOUS
   5. Kiểm tra nội dung ZIP (file nguy hiểm bên trong / mật khẩu) → MALICIOUS / SUSPICIOUS
-  6. Đuôi macro / nén / HTML → SUSPICIOUS
-  7. Còn lại → SAFE
+  6. Đuôi macro / Office cũ / nén / HTML / SVG / RTF → SUSPICIOUS
+  7. Đuôi lạ hoặc không có đuôi → SUSPICIOUS (allowlist: chỉ đuôi rủi ro thấp mới SAFE)
 
 Quy tắc "Chặn tại cổng":
   - Chỉ tạo SafeAttachment khi status == SAFE.
@@ -20,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -62,6 +64,31 @@ DANGEROUS_EXTENSIONS: frozenset[str] = frozenset(
         # thêm từ plan: iso img
         ".iso",
         ".img",
+        # script / cài đặt / shortcut hay bị lợi dụng (plan A3)
+        ".sh",
+        ".bash",
+        ".py",
+        ".pyw",
+        ".psm1",
+        ".ps1xml",
+        ".chm",
+        ".xll",
+        ".url",
+        ".scf",
+        ".jnlp",
+        ".msix",
+        ".appx",
+        ".msixbundle",
+        ".appxbundle",
+        ".gadget",
+        ".application",
+        ".inf",
+        ".sct",
+        ".vb",
+        ".ws",
+        ".msc",
+        ".apk",
+        ".dmg",
     }
 )
 
@@ -76,6 +103,37 @@ SUSPICIOUS_EXTENSIONS: frozenset[str] = frozenset(
         ".7z",
         ".html",
         ".htm",
+        # Office đời cũ / có macro (plan A3)
+        ".doc",
+        ".dot",
+        ".dotm",
+        ".xls",
+        ".xlt",
+        ".xlsb",
+        ".xltm",
+        ".xlam",
+        ".ppt",
+        ".pps",
+        ".ppsm",
+        ".potm",
+        ".ppam",
+        ".sldm",
+        ".one",
+        # có thể nhúng script
+        ".rtf",
+        ".svg",
+        ".xhtml",
+        ".mht",
+        ".mhtml",
+    }
+)
+
+#: Đuôi macro / Office cũ — dùng để chọn thông báo
+MACRO_OR_LEGACY_OFFICE: frozenset[str] = frozenset(
+    {
+        ".docm", ".xlsm", ".pptm", ".doc", ".dot", ".dotm", ".xls", ".xlt",
+        ".xlsb", ".xltm", ".xlam", ".ppt", ".pps", ".ppsm", ".potm", ".ppam",
+        ".sldm", ".one",
     }
 )
 
@@ -194,14 +252,32 @@ def _sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _normalize_filename(filename: str) -> str:
+    """Chuẩn hoá tên file trước khi xét đuôi (chống lách denylist, plan A2).
+
+    - Bỏ ký tự điều khiển / định dạng (NUL, RLO U+202E...) ở MỌI vị trí.
+    - Bỏ dấu chấm và khoảng trắng ở cuối (``evil.js.`` → ``evil.js``; Windows tự bỏ chúng).
+    - Chỉ giữ basename, chữ thường.
+    """
+    name = filename or ""
+    name = name.replace("\\", "/").split("/")[-1]
+    name = "".join(ch for ch in name if unicodedata.category(ch) not in {"Cc", "Cf"})
+    name = name.strip().rstrip(". \t")
+    return name.lower()
+
+
 def _all_suffixes(filename: str) -> list[str]:
-    """Trả về tất cả đuôi file (chữ thường), ví dụ 'baitap.pdf.exe' → ['.pdf', '.exe']."""
-    return [s.lower() for s in Path(filename).suffixes]
+    """Mọi đuôi sau khi chuẩn hoá, ví dụ 'baitap.pdf.exe' → ['.pdf', '.exe'];
+    'evil.js.' → ['.js']; 'x.docx.sh' → ['.docx', '.sh']."""
+    name = _normalize_filename(filename)
+    parts = name.split(".")
+    return ["." + p.strip() for p in parts[1:] if p.strip()]
 
 
 def _final_suffix(filename: str) -> str:
-    """Trả về đuôi cuối (chữ thường), ví dụ 'report.PDF' → '.pdf'."""
-    return Path(filename).suffix.lower()
+    """Đuôi cuối sau khi chuẩn hoá ('' nếu không có đuôi)."""
+    suffixes = _all_suffixes(filename)
+    return suffixes[-1] if suffixes else ""
 
 
 def _reason_code(message: str) -> str:
@@ -229,6 +305,8 @@ def _reason_code(message: str) -> str:
         return "ZIP_MALICIOUS_ENTRY"
     if "ZIP" in msg:
         return "ZIP_SUSPICIOUS"
+    if "KHÔNG NẰM TRONG DANH SÁCH AN TOÀN" in msg:
+        return "UNKNOWN_EXT"
     if "MACRO" in msg:
         return "MACRO_EXT"
     if "NÉN" in msg or "HTML" in msg:
@@ -263,14 +341,24 @@ def _check_zip_contents(
                 )
                 return SafetyStatus.SUSPICIOUS, reasons
 
-            # Kiểm tra từng entry
+            # Kiểm tra từng entry (chuẩn hoá tên như file ngoài: bỏ chấm cuối, nhiều đuôi)
+            suspicious_entry: str | None = None
             for name in zf.namelist():
-                entry_ext = Path(name).suffix.lower()
-                if entry_ext in DANGEROUS_EXTENSIONS:
+                if name.endswith("/"):
+                    continue
+                exts = _all_suffixes(name)
+                if any(e in DANGEROUS_EXTENSIONS for e in exts):
                     reasons.append(
                         f"File ZIP chứa tệp thực thi nguy hiểm bên trong: '{name}'."
                     )
                     return SafetyStatus.MALICIOUS, reasons
+                if suspicious_entry is None and exts and exts[-1] in SUSPICIOUS_EXTENSIONS:
+                    suspicious_entry = name
+            if suspicious_entry is not None:
+                reasons.append(
+                    f"File ZIP chứa tệp có nguy cơ (macro/HTML/nén lồng): '{suspicious_entry}'."
+                )
+                return SafetyStatus.SUSPICIOUS, reasons
     except zipfile.BadZipFile:
         reasons.append("File .zip không hợp lệ hoặc bị hỏng — có thể bị giả mạo.")
         return SafetyStatus.SUSPICIOUS, reasons
@@ -412,22 +500,27 @@ def scan_attachment(
             status = SafetyStatus.SUSPICIOUS
 
     # ------------------------------------------------------------------
-    # Bước 6 — Đuôi macro / nén khác / HTML
+    # Bước 6 — Đuôi macro / Office cũ / nén khác / HTML / SVG / RTF
     # ------------------------------------------------------------------
     if status == SafetyStatus.SAFE and final_ext in SUSPICIOUS_EXTENSIONS:
         # .zip đã xử lý ở bước 5 (nếu sạch thì vẫn SAFE)
         if final_ext != ".zip":
-            if final_ext in {".docm", ".xlsm", ".pptm"}:
+            if final_ext in MACRO_OR_LEGACY_OFFICE:
                 msg = (
-                    f"Định dạng '{final_ext}' hỗ trợ macro — có nguy cơ chứa "
-                    "mã độc nhúng trong tài liệu."
+                    f"Định dạng '{final_ext}' là Office đời cũ hoặc hỗ trợ macro — có nguy cơ "
+                    "chứa mã độc nhúng trong tài liệu."
                 )
             elif final_ext in {".rar", ".7z"}:
                 msg = (
                     f"Định dạng nén '{final_ext}' không thể kiểm tra nội dung bên trong "
                     "bằng thư viện chuẩn — đánh dấu nghi ngờ."
                 )
-            else:  # .html / .htm
+            elif final_ext in {".rtf", ".svg"}:
+                msg = (
+                    f"Định dạng '{final_ext}' có thể nhúng đối tượng/script độc hại "
+                    "— đánh dấu nghi ngờ."
+                )
+            else:  # .html / .htm / .xhtml / .mht...
                 msg = (
                     f"Định dạng '{final_ext}' có thể chứa script độc hại nhúng "
                     "trong HTML."
@@ -435,6 +528,23 @@ def scan_attachment(
             reasons.append(msg)
             logger.info("[attachment_scanner] SUSPICIOUS_EXT: %s — %s", filename, msg)
             status = SafetyStatus.SUSPICIOUS
+
+    # ------------------------------------------------------------------
+    # Bước 7 — Allowlist: đuôi lạ / không có đuôi → SUSPICIOUS (không mặc định SAFE)
+    # ------------------------------------------------------------------
+    if (
+        status == SafetyStatus.SAFE
+        and final_ext != ".zip"
+        and final_ext not in LOW_RISK_EXTENSIONS
+    ):
+        shown = final_ext or "(không có đuôi)"
+        msg = (
+            f"Đuôi '{shown}' không nằm trong danh sách an toàn "
+            f"(file: '{filename}') — đánh dấu nghi ngờ."
+        )
+        reasons.append(msg)
+        logger.info("[attachment_scanner] UNKNOWN_EXT: %s", msg)
+        status = SafetyStatus.SUSPICIOUS
 
     # ------------------------------------------------------------------
     # Dựng kết quả cuối
