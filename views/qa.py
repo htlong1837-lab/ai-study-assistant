@@ -192,7 +192,9 @@ if document.pages and empty_pages / len(document.pages) > 0.5:
 
 left, right = st.columns([3, 2], gap="medium")
 with left:
-    rail, view = st.columns([1, 5], gap="small")
+    _pin = st.container(key="qa_left")  # ghim khi cuộn trang (xem .st-key-qa_left trong _ui)
+    with _pin:
+        rail, view = st.columns([1, 5], gap="small")
 with rail:  # cột ảnh trang: bấm để nhảy tới trang
     _hash = st.session_state.get("qa_document_hash", "")
     _sha = _hash.removeprefix("module-d:")
@@ -344,44 +346,13 @@ with right:
             except Exception as exc:
                 st.error(f"Không thể hỏi tiếp: {_safe_error(exc)}")
 
-    with st.expander("Hỏi toàn tài liệu"):
-        question = st.text_input("Câu hỏi", key="qa_doc_question")
-        if st.button(
-            "Gửi câu hỏi",
-            key="qa_doc_ask",
-            disabled=not (_client().is_configured() and question.strip()),
-        ):
-            try:
-                with st.spinner("Đang tìm trong tài liệu…"):
-                    answer = QAService(
-                        _client(), st.session_state.setdefault("qa_answer_cache", {})
-                    ).ask_question(document, question)
-                st.session_state["qa_doc_answer"] = answer
-            except Exception as exc:
-                st.error(f"Không thể hỏi tài liệu: {_safe_error(exc)}")
-        answer = st.session_state.get("qa_doc_answer")
-        if answer and answer.doc_id == document.doc_id:
-            st.write(answer.text)
-            if answer.status == "rejected":
-                st.warning(rejection_message(answer.rejection_reason))
-            if answer.source == "local_fallback":
-                st.warning("Câu trả lời này được tạo bằng fallback cục bộ.")
-            if answer.background_note:
-                st.info(
-                    "Kiến thức bổ sung của AI, không lấy từ tài liệu: "
-                    + answer.background_note
-                )
-            for index, citation in enumerate(answer.citations):
-                if st.button(
-                    f"Trang {citation.page_num} · {citation.evidence_text[:90]}",
-                    key=f"qa_doc_cite_{answer.answer_id}_{index}",
-                ):
-                    st.session_state["qa_goto"] = {
-                        "page": citation.page_num,
-                        "nonce": uuid4().hex,
-                        "highlight_text": citation.evidence_text,
-                    }
-                    st.rerun()
+    # Hỏi cả tài liệu: dùng thẳng Gemini của Chrome (nút "Ask Gemini" góc trên bên phải), nó đọc được
+    # tài liệu đang mở trên trang này. Ở đây chỉ còn hỏi theo đoạn bôi đen (có trích dẫn trang).
+    st.html(
+        '<div class="dp-askg"><span class="pill"><span class="spark"></span>Ask Gemini</span><div class="tx"><b>Hỏi cả tài liệu?</b> Bấm nút <b>Ask Gemini</b> ở góc trên bên phải '
+        'Chrome. Gemini đọc được tài liệu đang mở ở đây và trả lời thẳng. '
+        '<a href="https://gemini.google.com/app" target="_blank" rel="noopener">Không dùng Chrome? Mở Gemini</a></div></div>'
+    )
 
     st.download_button(
         "Tải hội thoại Markdown",

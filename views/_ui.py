@@ -103,6 +103,18 @@ button[kind="primary"], button[data-testid="stBaseButton-primary"] {
 .st-key-acct_box button {border-radius: 12px !important; font-size: 13.5px !important;}
 
 /* Thẻ đăng nhập Google ở trang Hộp thư */
+/* Hỏi đáp: lời dẫn dùng Gemini của Chrome để hỏi cả tài liệu */
+.dp-askg {display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; padding: 12px 14px; border-radius: 16px;
+  background: #fff; border: 1px solid #ECEAF3; box-shadow: 0 4px 14px rgba(66,133,244,.08);}
+.dp-askg .pill {flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px 7px 11px;
+  border-radius: 999px; background: #3C3341; color: #fff; font: 500 14px "Be Vietnam Pro", sans-serif;}
+.dp-askg .spark {width: 15px; height: 15px; background: linear-gradient(135deg, #4285F4, #9B72CB 55%, #D96570);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);}
+.dp-askg .tx {flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; color: #4A4E69; line-height: 1.5;}
+.dp-askg a {color: #4285F4; text-decoration: none; white-space: nowrap;}
+/* Hỏi đáp: ảnh trang + khung đọc luôn trong tầm nhìn khi cuộn trang */
+[data-testid="stColumn"]:has(.st-key-qa_left) {align-self: stretch;}
+.st-key-qa_left {position: sticky; top: 3.75rem; z-index: 2;}
 .st-key-google_card {align-items: center; text-align: center; padding: 26px 18px !important;}
 .nh-login {display: flex; flex-direction: column; align-items: center; gap: 8px;}
 .nh-login .i {width: 58px; height: 58px; border-radius: 18px; display: grid; place-items: center; font-size: 30px;
