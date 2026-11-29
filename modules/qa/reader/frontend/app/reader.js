@@ -4,11 +4,16 @@ import {findTextInSpans, newEventId, normalizeRect, normalizeText, selectionStar
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.mjs", import.meta.url).href;
 const send = value => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setComponentValue",value},"*");
 const ready = () => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:componentReady",apiVersion:1},"*");
-const height = () => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setFrameHeight",height:document.body.scrollHeight},"*");
+// Khung đọc cao vừa màn hình và cuộn bên trong (như Google Drive), để thanh trang ở đáy luôn trong tầm nhìn.
+const frameHeight = () => {let h=760;try{h=window.parent.innerHeight-150}catch(e){}return Math.max(460,Math.min(900,Math.round(h)))};
+const height = () => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setFrameHeight",height:frameHeight()},"*");
+try{window.parent.addEventListener("resize",height)}catch(e){}
 const root=document.getElementById("pages"), toolbar=document.getElementById("toolbar");
 let args={}, pdf=null, loadingTask=null, pdfLoading=false, renderObserver=null, selectionText="", requestedPdf=false, pdfBytes=null, zoom=1;
 const eventId=()=>newEventId();
 const pageInput=document.getElementById("pageNumber"),pageCount=document.getElementById("pageCount");
+// Số trang ở thanh dưới theo trang đang nằm ở nửa trên khung đọc khi cuộn.
+root.addEventListener("scroll",()=>{if(document.activeElement===pageInput)return;const mid=root.getBoundingClientRect().top+root.clientHeight*.35;let cur=null;for(const p of root.querySelectorAll(".page")){if(p.getBoundingClientRect().top<=mid)cur=p;else break}if(cur)pageInput.value=cur.dataset.page},{passive:true});
 function goToPage(number){
   const total=pdf?.numPages||root.querySelectorAll(".page").length;
   const pageNumber=Math.max(1,Math.min(total,Number(number)||1));pageInput.value=String(pageNumber);
@@ -41,7 +46,7 @@ async function renderPdf(bytes){
     const slot=document.createElement("section");slot.className="page";slot.dataset.page=String(number);slot.dataset.ready="false";
     slot.style.width=`${placeholderViewport.width}px`;slot.style.height=`${placeholderViewport.height}px`;root.append(slot);slots.push(slot);
   }
-  renderObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){pageInput.value=entry.target.dataset.page;renderPage(Number(entry.target.dataset.page),entry.target).catch(error=>{entry.target.dataset.loading="false";showError(error)})}else releasePage(entry.target)}},{rootMargin:"500px"});
+  renderObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){renderPage(Number(entry.target.dataset.page),entry.target).catch(error=>{entry.target.dataset.loading="false";showError(error)})}else releasePage(entry.target)}},{rootMargin:"500px"});
   slots.forEach(slot=>renderObserver.observe(slot)); height();
 }
 

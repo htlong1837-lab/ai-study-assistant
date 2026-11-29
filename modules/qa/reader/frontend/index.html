@@ -7,8 +7,10 @@
 /* Giao diện theo trình xem tệp của Google Drive: thanh trên tối, nền tối, thanh trang/phóng to nổi ở đáy. */
 :root{--bg:#3c4043;--bar:rgba(32,33,36,.92);--ink:#e8eaed;--muted:#9aa0a6;--accent:#F07167}
 html[data-theme="light"]{--bg:#e8eaed;--bar:rgba(32,33,36,.88)}
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column}
 html,body{margin:0;width:100%;font:14px "Be Vietnam Pro",system-ui,sans-serif;color:#202124;background:var(--bg);transition:background .25s}
-.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;height:48px;padding:0 10px 0 14px;background:#202124;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.top{flex:none;position:relative;z-index:20;display:flex;align-items:center;gap:10px;height:48px;padding:0 10px 0 14px;background:#202124;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .ftype{flex:none;min-width:30px;height:22px;padding:0 5px;border-radius:4px;display:grid;place-items:center;font:700 10px/1 "Be Vietnam Pro",sans-serif;color:#fff;background:#5f6368;letter-spacing:.02em}
 .ftype[data-kind="pdf"]{background:#EA4335}.ftype[data-kind="doc"]{background:#4285F4}.ftype[data-kind="sheet"]{background:#0F9D58}.ftype[data-kind="slide"]{background:#F4B400}.ftype[data-kind="img"]{background:#A142F4}
 .status{flex:1;min-width:0;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
@@ -27,12 +29,12 @@ html,body{margin:0;width:100%;font:14px "Be Vietnam Pro",system-ui,sans-serif;co
 .sep{width:1px;height:20px;background:rgba(255,255,255,.22);margin:0 6px}
 #zoomLabel{min-width:42px;text-align:center;font-size:13px}
 /* trang giấy */
-.pages{padding:20px 12px 84px}
+.pages{flex:1;min-height:0;overflow:auto;padding:20px 12px 84px;scroll-padding-top:12px}
 .page{position:relative;background:white;margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.35);overflow:hidden}
 .page canvas{display:block}.page .textLayer{position:absolute;inset:0;overflow:hidden;pointer-events:auto}
 .asked-highlight{position:absolute;background:#ffd54f66;border:1px solid #e6ad19;z-index:4;cursor:pointer}
 .text-document{background:#fff;color:#202124;max-width:850px;min-height:500px;white-space:pre-wrap;padding:36px;margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.35);line-height:1.6}
-.error{color:#ffb4ab;white-space:pre-wrap;padding:0 14px}.error:empty{display:none}
+.error{flex:none;color:#ffb4ab;white-space:pre-wrap;padding:0 14px}.error:empty{display:none}
 html[data-theme="light"] .error{color:#a00}
 /* menu hỏi khi bôi đen chữ */
 .toolbar{display:none;position:fixed;z-index:30;background:#fff;border-radius:10px;padding:4px;box-shadow:0 4px 18px rgba(0,0,0,.3)}
@@ -76,7 +78,7 @@ html[data-theme="light"] .error{color:#a00}
   const bar = document.getElementById('controls');
   let timer = null;
   const wake = () => { bar.classList.remove('idle'); clearTimeout(timer); timer = setTimeout(() => { if (!bar.matches(':hover') && document.activeElement !== document.getElementById('pageNumber')) bar.classList.add('idle'); }, 2500); };
-  ['mousemove', 'scroll', 'wheel', 'touchstart', 'keydown'].forEach(ev => window.addEventListener(ev, wake, {passive: true}));
+  ['mousemove', 'scroll', 'wheel', 'touchstart', 'keydown'].forEach(ev => window.addEventListener(ev, wake, {passive: true, capture: true}));
   wake();
 })();
 </script>

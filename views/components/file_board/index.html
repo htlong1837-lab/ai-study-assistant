@@ -165,7 +165,8 @@
   }
   // ---- cột ảnh trang (Hỏi đáp): bấm để nhảy tới trang trong khung đọc
   function renderPages() {
-    const h = args.height || 640;
+    let h = args.height || 640;
+    try { h = Math.max(460, Math.min(900, Math.round(parent.innerHeight - 150))); } catch (e) {}
     root.innerHTML = '<div class="rail" style="height:' + h + 'px">' + (args.pages || []).map(pg =>
       '<div class="pg' + (pg.n === pageOn ? ' on' : '') + '" data-page="' + pg.n + '"><div class="box">' +
       (pg.thumb ? '<img alt="" src="' + pg.thumb + '">' : '<div class="tx">' + esc(pg.text) + '</div>') +

@@ -1,5 +1,9 @@
 # Quyết định triển khai Module A
 
+## 2026-11-29 — Bỏ "Hỏi toàn tài liệu", dẫn sang Gemini của Chrome; khung đọc cao vừa màn hình
+
+Theo yêu cầu của Long: trang QA chỉ còn hỏi theo đoạn bôi đen (có trích dẫn trang). Muốn hỏi cả tài liệu thì dùng nút "Ask Gemini" của Chrome (có lời dẫn ở cột trao đổi, kèm link gemini.google.com cho trình duyệt khác). `QAService.ask_question` vẫn giữ nguyên và vẫn có test. Khung đọc giờ cao vừa màn hình (460–900 px) và cuộn bên trong, để thanh trang luôn trong tầm nhìn; cột ảnh trang và khung đọc được ghim khi cuộn trang. Số trang ở thanh dưới theo vị trí cuộn, và canvas ngoài vùng nhìn lại được giải phóng đúng như quyết định 2026-11-11 (trước đây khung đọc cao bằng cả tài liệu nên mọi trang đều được vẽ).
+
 ## 2026-11-28 — Cho kéo tệp từ máy vào, nhưng vẫn qua cổng D
 
 Người dùng được kéo tệp từ máy vào trang Hỏi đáp. Tệp không đi thẳng vào reader: nó chạy qua đúng bộ quét tệp đính kèm của Module D (`scan_attachment`: kích thước, đuôi nguy hiểm, magic bytes, ZIP, macro). Chỉ tệp AN TOÀN mới được lưu vào thư mục riêng của tài khoản và xếp vào thư mục 📚 Tài liệu học; tệp nghi ngờ hoặc độc bị chặn kèm lý do. Sau đó A vẫn kiểm tra SHA-256 trước khi đọc như tệp từ email, nên nguyên tắc II (chặn tại cổng) được giữ. Quyết định ngày 2026-11-18 (không upload trực tiếp) được thay bằng quyết định này.
