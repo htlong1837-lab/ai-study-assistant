@@ -205,7 +205,8 @@ min_block = c2.selectbox("Khối học tối thiểu", BLOCKS,
 try:
     settings = ScheduleSettings(
         start=start, days=days, day_start=day_start, day_end=day_end, max_hours_per_day=max_h,
-        min_block_minutes=min_block, not_before=clock.now() if start <= clock.today() else None)
+        min_block_minutes=min_block, not_before=clock.now() if start <= clock.today() else None,
+        time_limit_s=3.0)  # trong app người dùng đang chờ: 3 giây là đủ tốt (thực nghiệm vẫn dùng 10 giây)
 except ValueError as e:
     st.error(f"Cài đặt không hợp lệ: {e}")
     st.stop()
