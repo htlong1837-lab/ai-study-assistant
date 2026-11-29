@@ -11,6 +11,8 @@ Mục tiêu   min 10000·Σ w_t·short_t + 100·peak + Σ y
 """
 from __future__ import annotations
 
+import os
+
 from collections import defaultdict
 from datetime import timedelta
 
@@ -105,7 +107,8 @@ def solve(tasks: list[Task], slots: list[Slot], settings: ScheduleSettings):
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = settings.time_limit_s
-    solver.parameters.num_workers = 8
+    # Không chạy nhiều luồng hơn số CPU thật (máy chủ Cloud chỉ có 1–2 nhân, 8 luồng tranh nhau làm chậm).
+    solver.parameters.num_workers = max(1, min(8, os.cpu_count() or 1))
     solver.parameters.random_seed = 0
     # Dừng khi khoảng cách tới cận dưới < W_PEAK: lúc đó thiếu giờ và tải đỉnh đã được chứng
     # minh tối ưu, chỉ còn số khối có thể chưa tối ưu. Tránh mất trọn time limit vì đối xứng.

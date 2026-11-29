@@ -254,7 +254,7 @@ MOTION_JS = """
 <div class="nh-invisible" data-run="__RUN__"></div>
 <script>
 (function () {
-  const V = 'dp-motion-10';
+  const V = 'dp-motion-11';
   if (!window.__dpMotion || window.__dpMotion.v !== V) {
     if (window.__dpMotion && window.__dpMotion.destroy) window.__dpMotion.destroy();
     window.__dpMotion = install(V, __CURSORS__);
@@ -275,7 +275,7 @@ MOTION_JS = """
       '[data-testid="stCustomComponentV1"]', '[data-testid="stCode"]', '[data-testid="stHtml"]'].join(', ');
     const S = {page: null, ptr: {x: innerWidth / 2, y: innerHeight / 3}, lastAct: null, lastRunT: 0,
       collecting: false, full: false, quick: false, act: null, batch: new Set(), hidden: new Set(), frames: new Map(),
-      startT: 0, lastMut: 0, done: false, loop: null, queue: [], running: new Set(), cursors: [], overlay: null, gen: 0};
+      startT: 0, lastMut: 0, deadline: 0, done: false, loop: null, queue: [], running: new Set(), cursors: [], overlay: null, gen: 0};
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const mainEl = () => document.querySelector('[data-testid="stMainBlockContainer"]');
 
@@ -406,7 +406,7 @@ MOTION_JS = """
       const app = document.querySelector('[data-testid="stApp"]');
       const state = app && app.getAttribute('data-test-script-state');
       const idle = state ? state === 'notRunning' : quiet >= 1500;
-      if (!(((S.done || idle) && quiet >= 200) || now - S.startT > 12000)) return;
+      if (!(((S.done || idle) && quiet >= 200) || now - S.startT > 3000)) return;
       clearInterval(S.loop); S.loop = null; S.collecting = false;
       settle();
     }
@@ -485,8 +485,11 @@ MOTION_JS = """
     }
 
     // ---- mang khối từ ngoài màn hình vào
+    // Cả lượt mang gói trong khoảng 1,5 giây: con trỏ mang vài khối đầu, phần còn lại rơi nhanh vào chỗ.
+    const BUDGET = 1500;
     function carry(els, frames) {
       overlay();
+      if (!animating()) S.deadline = Date.now() + BUDGET;
       const byTop = (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top;
       // Vẽ khung trước, rồi mới mang nội dung vào.
       const order = (a, b) => (arriving(b) - arriving(a)) || byTop(a, b);
@@ -495,7 +498,7 @@ MOTION_JS = """
       });
       let k = 0;
       S.cursors.forEach(c => {
-        if (!c.busy && S.queue.length > k) { worker(c, k * 90, S.gen); k++; }
+        if (!c.busy && S.queue.length > k) { worker(c, k * 60, S.gen); k++; }
       });
     }
     async function worker(c, delay, gen) {
@@ -503,6 +506,7 @@ MOTION_JS = """
       await sleep(delay);
       for (;;) {
         while (S.queue.length && gen === S.gen) {
+          if (Date.now() > S.deadline) { rush(); break; }
           const el = S.queue.shift();
           if (!el.isConnected) { show(el); showFrame(el); continue; }
           c.holding = el;
@@ -516,7 +520,7 @@ MOTION_JS = """
           c.holding = null;
         }
         if (gen !== S.gen) return;
-        await move(c, c.x < innerWidth / 2 ? -90 : innerWidth + 90, c.y + 50, 360, 'cubic-bezier(.5,0,.75,0)');
+        await move(c, c.x < innerWidth / 2 ? -90 : innerWidth + 90, c.y + 50, 260, 'cubic-bezier(.5,0,.75,0)');
         if (gen !== S.gen) return;
         // Có khối mới xếp hàng trong lúc đang bay ra (trang vừa chạy lại): quay vào mang tiếp, không bỏ
         // mặc cho vài con trỏ còn lại mang cả trang.
@@ -535,10 +539,10 @@ MOTION_JS = """
       else dx = W - r.left + 60;
       // Ra ngoài lấy khối (con trỏ đang khuất thì đặt luôn ở chỗ lấy).
       if (offscreen(c)) place(c, gx + dx, gy + dy);
-      else await move(c, gx + dx, gy + dy, 300, 'cubic-bezier(.55,0,.8,.2)');
+      else await move(c, gx + dx, gy + dy, 200, 'cubic-bezier(.55,0,.8,.2)');
       if (gen !== S.gen) return;
       const rot = (dx > 0 ? 1 : -1) * (2 + Math.random() * 4);
-      const D = 520, ease = 'cubic-bezier(.22,.8,.25,1)';
+      const D = 400, ease = 'cubic-bezier(.22,.8,.25,1)';
       const a = el.animate([{transform: 'translate(' + dx + 'px,' + dy + 'px) rotate(' + rot + 'deg)'},
         {transform: 'translate(0,0) rotate(0deg)'}], {duration: D, easing: ease});
       S.running.add(a);
@@ -551,7 +555,7 @@ MOTION_JS = """
       ripple(gx, gy, c.color);
       c.el.firstChild.animate([{transform: 'scale(.78)'}, {transform: 'scale(1)'}], {duration: 180, easing: 'ease-out'});
       el.animate([{transform: 'translateY(-5px)'}, {transform: 'translateY(0)'}], {duration: 200, easing: 'cubic-bezier(.3,1.6,.5,1)'});
-      await sleep(120);
+      await sleep(50);
     }
 
     // Con trỏ vẽ viền khung: chạy dọc theo viền, nét vẽ hiện ra theo sau.
@@ -577,10 +581,10 @@ MOTION_JS = """
       const at = d => { const q = path.getPointAtLength(d); return [r.left - 1 + q.x, r.top - 1 + q.y]; };
       const [sx, sy] = at(0);
       if (offscreen(c)) place(c, sx < innerWidth / 2 ? -60 : innerWidth + 60, sy - 60);
-      await move(c, sx, sy, 340, 'cubic-bezier(.3,.7,.3,1)');
+      await move(c, sx, sy, 240, 'cubic-bezier(.3,.7,.3,1)');
       if (gen !== S.gen) { svg.remove(); return; }
       c.el.firstChild.animate([{transform: 'scale(1)'}, {transform: 'scale(.8)'}], {duration: 120, fill: 'forwards'});
-      const D = Math.min(1100, 420 + len * .15), t0 = performance.now();
+      const D = Math.min(650, 300 + len * .08), t0 = performance.now();
       for (;;) {
         const k = Math.min(1, (performance.now() - t0) / D);
         const e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
@@ -596,6 +600,15 @@ MOTION_JS = """
       showFrame(f);
       svg.animate([{opacity: 1}, {opacity: 0}], {duration: 380, fill: 'forwards'})
         .finished.then(() => svg.remove(), () => svg.remove());
+    }
+
+    // Hết hạn mức: khung còn lại hiện luôn, khối còn lại rơi nhanh vào chỗ cùng lúc.
+    function rush() {
+      const rest = S.queue.splice(0);
+      rest.filter(el => S.frames.has(el)).forEach(showFrame);
+      Array.from(S.frames.keys()).forEach(f => { if (!S.cursors.some(c => c.holding === f)) showFrame(f); });
+      const live = rest.filter(el => el.isConnected && !S.frames.has(el));
+      if (live.length) drop(live);
     }
 
     // ---- đổi tác vụ gấp: khối rơi nhanh ra từ vị trí con trỏ chuột
