@@ -266,7 +266,7 @@ MOTION_JS = """
 <div class="nh-invisible" data-run="__RUN__"></div>
 <script>
 (function () {
-  const V = 'dp-motion-11';
+  const V = 'dp-motion-12';
   if (!window.__dpMotion || window.__dpMotion.v !== V) {
     if (window.__dpMotion && window.__dpMotion.destroy) window.__dpMotion.destroy();
     window.__dpMotion = install(V, __CURSORS__);
@@ -399,6 +399,9 @@ MOTION_JS = """
       const changed = page !== S.page;
       S.page = page;
       if (reduce) return;
+      // Con trỏ chỉ dựng trang khi mới mở trang. Các tương tác sau đó (kéo thanh trượt, bấm nút...) chạy lại
+      // trang nhưng không gọi con trỏ nữa, trừ khi lượt mở trang vẫn đang thu khối.
+      if (!changed && !S.collecting) return;
       if (!S.collecting) {
         S.collecting = true; S.batch = new Set(); S.full = false; S.quick = false; S.act = null; S.startT = now;
       }
