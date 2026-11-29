@@ -266,7 +266,7 @@ MOTION_JS = """
 <div class="nh-invisible" data-run="__RUN__"></div>
 <script>
 (function () {
-  const V = 'dp-motion-12';
+  const V = 'dp-motion-13';
   if (!window.__dpMotion || window.__dpMotion.v !== V) {
     if (window.__dpMotion && window.__dpMotion.destroy) window.__dpMotion.destroy();
     window.__dpMotion = install(V, __CURSORS__);
@@ -484,6 +484,8 @@ MOTION_JS = """
       c.x = x; c.y = y; c.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
       return a.finished.catch(() => {});
     }
+    // Ra hẳn khỏi mép trái, kể cả nhãn tên (nhãn dài hơn con trỏ nhiều).
+    function farOut(c) { const t = c.el.querySelector('span'); return (t ? t.getBoundingClientRect().width : 0) + 60; }
     function offscreen(c) { return c.x < -20 || c.y < -20 || c.x > innerWidth + 20 || c.y > innerHeight + 20; }
     function ripple(x, y, color, size) {
       const r = document.createElement('div');
@@ -535,7 +537,7 @@ MOTION_JS = """
           c.holding = null;
         }
         if (gen !== S.gen) return;
-        await move(c, c.x < innerWidth / 2 ? -90 : innerWidth + 90, c.y + 50, 260, 'cubic-bezier(.5,0,.75,0)');
+        await move(c, c.x < innerWidth / 2 ? -farOut(c) : innerWidth + 90, c.y + 50, 260, 'cubic-bezier(.5,0,.75,0)');
         if (gen !== S.gen) return;
         // Có khối mới xếp hàng trong lúc đang bay ra (trang vừa chạy lại): quay vào mang tiếp, không bỏ
         // mặc cho vài con trỏ còn lại mang cả trang.
@@ -651,7 +653,7 @@ MOTION_JS = """
       S.cursors.forEach(c => {
         if (c.holding) { rest.push(c.holding); c.holding = null; }
         c.busy = false;
-        place(c, -200, -200);
+        place(c, -farOut(c) - 200, -200);
       });
       S.running.forEach(a => a.finish());
       S.running.clear();
