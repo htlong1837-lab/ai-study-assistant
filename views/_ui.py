@@ -254,7 +254,7 @@ MOTION_JS = """
 <div class="nh-invisible" data-run="__RUN__"></div>
 <script>
 (function () {
-  const V = 'dp-motion-9';
+  const V = 'dp-motion-10';
   if (!window.__dpMotion || window.__dpMotion.v !== V) {
     if (window.__dpMotion && window.__dpMotion.destroy) window.__dpMotion.destroy();
     window.__dpMotion = install(V, __CURSORS__);
@@ -399,9 +399,14 @@ MOTION_JS = """
 
     function check() {
       const now = Date.now();
-      // Chờ Streamlit chạy xong cả trang (tín hiệu onDone), rồi thêm một nhịp yên để các khối kịp vẽ.
+      // Chờ Streamlit chạy xong cả trang, rồi thêm một nhịp yên để các khối kịp vẽ. Tín hiệu onDone mất
+      // khi trang dừng bằng st.stop / st.rerun, nên đọc thêm trạng thái chạy của chính Streamlit; đang lấy
+      // hay quét thư lâu thì cứ chờ (không mang vội vài khối rồi mang lại từ đầu khi phần sau tới).
       const quiet = now - S.lastMut;
-      if (!((S.done && quiet >= 150) || quiet >= 1500 || now - S.startT > 6000)) return;
+      const app = document.querySelector('[data-testid="stApp"]');
+      const state = app && app.getAttribute('data-test-script-state');
+      const idle = state ? state === 'notRunning' : quiet >= 1500;
+      if (!(((S.done || idle) && quiet >= 200) || now - S.startT > 12000)) return;
       clearInterval(S.loop); S.loop = null; S.collecting = false;
       settle();
     }
@@ -496,22 +501,28 @@ MOTION_JS = """
     async function worker(c, delay, gen) {
       c.busy = true;
       await sleep(delay);
-      while (S.queue.length && gen === S.gen) {
-        const el = S.queue.shift();
-        if (!el.isConnected) { show(el); showFrame(el); continue; }
-        c.holding = el;
-        if (S.frames.has(el)) await drawFrame(c, el, gen);
-        else {
-          const wait = framesReady(el);
-          if (wait) { await wait; if (gen !== S.gen) return; }
-          await carryOne(c, el, gen);
+      for (;;) {
+        while (S.queue.length && gen === S.gen) {
+          const el = S.queue.shift();
+          if (!el.isConnected) { show(el); showFrame(el); continue; }
+          c.holding = el;
+          if (S.frames.has(el)) await drawFrame(c, el, gen);
+          else {
+            const wait = framesReady(el);
+            if (wait) { await wait; if (gen !== S.gen) return; }
+            await carryOne(c, el, gen);
+          }
+          if (gen !== S.gen) return;
+          c.holding = null;
         }
         if (gen !== S.gen) return;
-        c.holding = null;
+        await move(c, c.x < innerWidth / 2 ? -90 : innerWidth + 90, c.y + 50, 360, 'cubic-bezier(.5,0,.75,0)');
+        if (gen !== S.gen) return;
+        // Có khối mới xếp hàng trong lúc đang bay ra (trang vừa chạy lại): quay vào mang tiếp, không bỏ
+        // mặc cho vài con trỏ còn lại mang cả trang.
+        if (!S.queue.length) break;
       }
-      if (gen !== S.gen) return;
-      await move(c, c.x < innerWidth / 2 ? -90 : innerWidth + 90, c.y + 50, 360, 'cubic-bezier(.5,0,.75,0)');
-      if (gen === S.gen) c.busy = false;
+      c.busy = false;
     }
     async function carryOne(c, el, gen) {
       const W = innerWidth, H = innerHeight;
