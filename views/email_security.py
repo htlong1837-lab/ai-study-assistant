@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from core import mocks
-from core.contracts import SafetyStatus
+from core.contracts import EmailLabel, SafetyStatus
 from modules.email_security import approve_suspicious
 from modules.email_security.handoff import publish_to_modules
 from modules.email_security import gmail
@@ -177,6 +177,33 @@ def forward_state(p) -> str:
     return "có" if p.can_forward else "chặn"
 
 
+def block_reasons(p) -> list[str]:
+    """Các lý do khiến thư bị chờ duyệt hoặc bị chặn, gom từ người gửi, đường dẫn, tệp và bộ phân loại."""
+    out: list[str] = []
+
+    def push(msg: str) -> None:
+        if msg and msg not in out:
+            out.append(msg)
+
+    for r in p.sender_reasons:
+        push(r.message)
+    for u in p.url_findings:
+        if u.status is not SafetyStatus.SAFE:
+            for r in u.reasons:
+                if r.code != "NOT_WHITELISTED":
+                    push(f"Đường dẫn {u.defanged}: {r.message}")
+    for a in p.attachment_findings:
+        if a.status is not SafetyStatus.SAFE:
+            for r in a.reasons or []:
+                push(f"Tệp {a.filename}: {r.message}")
+            if not a.reasons:
+                push(f"Tệp {a.filename}: bị đánh giá {a.status.value}")
+    if p.email.label is EmailLabel.PHISHING:
+        push(f"Bộ phân loại ({p.classifier_method}) cho rằng đây là thư lừa đảo, "
+             f"độ tin cậy {p.email.label_confidence:.0%}")
+    return out
+
+
 def do_forward(p) -> None:
     """Điểm chuyển tiếp duy nhất; luôn kiểm tra lại trước khi chuyển."""
     mail = p.email
@@ -275,6 +302,16 @@ elif findings:
     )
 else:
     st.write("📎 **File đính kèm:** không có")
+
+# ---- Lý do chờ duyệt / bị chặn ----
+if forward_state(selected_p) in {"chặn", "chờ duyệt"}:
+    _why = block_reasons(selected_p)
+    _box = st.error if forward_state(selected_p) == "chặn" else st.warning
+    if _why:
+        _title = "bị chặn" if forward_state(selected_p) == "chặn" else "chờ bạn duyệt"
+        _box(f"**Lý do {_title}:**\n\n" + "\n".join(f"- {w}" for w in _why))
+    else:
+        _box("**Lý do:** bộ quét chưa ghi lý do cụ thể (có thể đang ở chế độ rà soát sơ bộ khi chưa có khoá AI).")
 
 # ---- Nút duyệt theo trạng thái an toàn ----
 st.divider()
