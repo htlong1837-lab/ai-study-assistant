@@ -19,6 +19,18 @@ _URL_RE = re.compile(
     re.VERBOSE | re.IGNORECASE,
 )
 
+# URL không có scheme: "www.evil.com/login" (A7)
+_BARE_WWW_RE = re.compile(
+    r"(?<![\w@./:-])www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+[^\s\[\]<>\"'(){}\|\\]*",
+    re.IGNORECASE,
+)
+
+# URL tương đối giao thức: "//evil.com/x" (A7). Không khớp "http://" vì đã có ":" đứng trước.
+_PROTOCOL_RELATIVE_RE = re.compile(
+    r"(?<![\w:/.@-])//[a-z0-9-]+(?:\.[a-z0-9-]+)+[^\s\[\]<>\"'(){}\|\\]*",
+    re.IGNORECASE,
+)
+
 # Ký tự thừa thường bám cuối URL trong văn bản tự nhiên
 _TRAILING_JUNK = re.compile(r"[.,;:!?)>\]'\"]+$")
 
@@ -44,7 +56,17 @@ def extract_urls(
         if normalized:
             seen.setdefault(normalized, None)
 
-    # 2. href từ thẻ <a>
+    # 1b. URL không scheme: www.evil.com/x và //evil.com/x
+    for m in _BARE_WWW_RE.finditer(text):
+        normalized = normalize_url("http://" + _TRAILING_JUNK.sub("", m.group(0)))
+        if normalized:
+            seen.setdefault(normalized, None)
+    for m in _PROTOCOL_RELATIVE_RE.finditer(text):
+        normalized = normalize_url("http:" + _TRAILING_JUNK.sub("", m.group(0)))
+        if normalized:
+            seen.setdefault(normalized, None)
+
+    # 2. href từ thẻ <a> (và action của <form>)
     if html_links:
         for _link_text, href in html_links:
             normalized = normalize_url(href)
@@ -62,6 +84,11 @@ def normalize_url(url: str) -> str:
     url = url.strip()
     if not url:
         return ""
+    # URL tương đối giao thức / không scheme mà bắt đầu bằng www. → coi là http
+    if url.startswith("//"):
+        url = "http:" + url
+    elif url.lower().startswith("www."):
+        url = "http://" + url
     try:
         parsed = urlparse(url)
         if parsed.scheme.lower() not in {"http", "https", "ftp"}:
@@ -147,7 +174,7 @@ def defang_url(url: str) -> str:
 
 
 class _LinkExtractor(HTMLParser):
-    """HTMLParser nhẹ để lấy (link_text, href) từ thẻ <a>."""
+    """HTMLParser nhẹ để lấy (link_text, href) từ thẻ <a> và action từ thẻ <form>."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -160,6 +187,11 @@ class _LinkExtractor(HTMLParser):
             attr_dict = dict(attrs)
             self._current_href = attr_dict.get("href") or ""
             self._current_text = []
+        elif tag.lower() == "form":
+            # Form gửi dữ liệu ra ngoài: coi action như một liên kết (chữ hiển thị rỗng)
+            action = (dict(attrs).get("action") or "").strip()
+            if action:
+                self.links.append(("", action))
 
     def handle_endtag(self, tag: str) -> None:
         if tag.lower() == "a" and self._current_href is not None:
