@@ -34,6 +34,12 @@
   .ev.edit { cursor:grab; }
   .ev.edit:hover { filter:brightness(1.04); box-shadow:0 4px 12px rgba(43,45,66,.18); }
   .ev.personal { background:#3C3341; }
+  .ev.cls { color:#3D405B; background:#EEF0F4; border:1px dashed #AEB5C2; box-shadow:none; }
+  .ev.cls .grip::after { background:#AEB5C2; }
+  .ev.cls.moved { border-style:solid; border-color:#8D99AE; }
+  .ev.cls.off { opacity:.5; background:repeating-linear-gradient(135deg,#F4F5F8 0 6px,#E9EBF0 6px 12px); }
+  .ev.cls.off .t { text-decoration:line-through; }
+  .ev.cls.off .grip { display:none; }
   .ev.done { opacity:.55; }
   .ev.done .t::before { content:"✓ "; }
   .ev.dragging { opacity:.85; cursor:grabbing; z-index:5; box-shadow:0 10px 24px rgba(43,45,66,.25); }
@@ -68,7 +74,7 @@
     <div class="wk" id="wk"></div>
     <button class="nav" id="next" title="Tuần sau">›</button>
     <button class="today" id="today">Tuần này</button>
-    <div class="hint">Kéo khối để dời · kéo mép dưới để đổi độ dài · bấm ô trống để thêm · bấm khối để sửa</div>
+    <div class="hint">Kéo khối (cả giờ lên lớp) để dời · kéo mép dưới để đổi độ dài · bấm ô trống để thêm · bấm khối để sửa</div>
   </div>
   <div class="head" id="head"></div>
   <div class="scroll" id="scroll"><div class="grid" id="grid"></div></div>
@@ -82,7 +88,8 @@
   const SNAP = 30;
   let P = null;            // props mới nhất từ Python
   let week = null;         // ISO thứ Hai đang xem
-  let items = [];          // khối học + việc riêng có thể sửa: {id, kind:'study'|'personal', task_id, title, date, s, e, done}
+  let items = [];          // ô sửa được: {id, kind:'study'|'personal'|'class', task_id, title, date, s, e, done}
+                           // buổi lên lớp thêm: key, sub, orig {date, s, e}, cancel (nghỉ buổi này)
   let seq = 0;
   let H0 = 6, H1 = 24, HOUR = 48, viewH = 560, lastHeight = -1, scrolledFor = null;
   const $ = id => document.getElementById(id);
@@ -108,10 +115,13 @@
   function emit() {
     const blocks = items.filter(x => x.kind === 'study').map(x => ({task_id: x.task_id, start: join(x.date, x.s), end: join(x.date, x.e)}));
     const events = items.filter(x => x.kind === 'personal').map(x => ({title: x.title, start: join(x.date, x.s), end: join(x.date, x.e)}));
-    send('streamlit:setComponentValue', {value: {blocks, events, nonce: Date.now() + Math.random()}, dataType: 'json'});
+    const classes = items.filter(x => x.kind === 'class' && (x.cancel || moved(x)))
+      .map(x => x.cancel ? {key: x.key, cancel: true} : {key: x.key, start: join(x.date, x.s), end: join(x.date, x.e)});
+    send('streamlit:setComponentValue', {value: {blocks, events, classes, nonce: Date.now() + Math.random()}, dataType: 'json'});
   }
 
   // ---- dữ liệu
+  const moved = x => x.date !== x.orig.date || x.s !== x.orig.s || x.e !== x.orig.e;
   function load(p) {
     const tasks = Object.fromEntries((p.tasks || []).map(t => [t.id, t]));
     items = [];
@@ -125,13 +135,20 @@
       const a = split(v.start), z = split(v.end);
       items.push({id: ++seq, kind: 'personal', title: v.title, date: a.date, s: a.min, e: z.date === a.date ? z.min : 24 * 60});
     });
+    (p.classes || []).forEach(c => {
+      const a = split(c.start), z = split(c.end), oa = split(c.orig_start), oz = split(c.orig_end);
+      items.push({id: ++seq, kind: 'class', key: c.key, title: c.title, sub: c.sub || '', cancel: !!c.cancel,
+                  date: a.date, s: a.min, e: z.date === a.date ? z.min : 24 * 60,
+                  orig: {date: oa.date, s: oa.min, e: oz.date === oa.date ? oz.min : 24 * 60}});
+    });
   }
   function fixedOn(date) {
     return (P.fixed || []).map(f => ({f, a: split(f.start), z: split(f.end)})).filter(x => x.a.date === date);
   }
   function clash(date, s, e, selfId) {
-    if (fixedOn(date).some(x => x.a.min < e && s < x.z.min)) return 'Trùng giờ lên lớp hoặc giờ thi';
-    if (items.some(x => x.id !== selfId && x.date === date && x.s < e && s < x.e)) return 'Trùng một khối khác';
+    if (fixedOn(date).some(x => x.a.min < e && s < x.z.min)) return 'Trùng giờ thi';
+    const hit = items.find(x => x.id !== selfId && !x.cancel && x.date === date && x.s < e && s < x.e);
+    if (hit) return hit.kind === 'class' ? 'Trùng giờ lên lớp' : 'Trùng một khối khác';
     return null;
   }
 
@@ -189,11 +206,14 @@
     const y = min => (min - H0 * 60) / 60 * HOUR;
     el.style.top = y(x.s) + 'px';
     el.style.height = Math.max(16, y(x.e) - y(x.s) - 2) + 'px';
-    el.querySelector('.s').textContent = hm(x.s) + '–' + hm(x.e) + (x.kind === 'personal' ? ' · việc riêng' : '');
+    el.querySelector('.s').textContent = x.kind === 'class'
+      ? (x.cancel ? 'Nghỉ · ' : '') + hm(x.s) + '–' + hm(x.e) + (x.sub ? ' · ' + x.sub : '') + (!x.cancel && moved(x) ? ' · đã dời' : '')
+      : hm(x.s) + '–' + hm(x.e) + (x.kind === 'personal' ? ' · việc riêng' : '');
+    if (x.kind === 'class') el.classList.toggle('moved', !x.cancel && moved(x));
   }
   function itemEl(x) {
     const el = document.createElement('div');
-    el.className = 'ev edit ' + x.kind + (x.done ? ' done' : '');
+    el.className = 'ev edit ' + (x.kind === 'class' ? 'cls' + (x.cancel ? ' off' : '') : x.kind) + (x.done ? ' done' : '');
     if (x.kind === 'study') el.style.background = x.color;
     el.dataset.id = x.id;
     el.innerHTML = '<div class="t"></div><div class="s"></div><div class="grip"></div>';
@@ -238,6 +258,7 @@
     if (!drag) return;
     if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 4) drag.moved = true;
     if (!drag.moved) return;
+    if (drag.x && drag.x.cancel) return;  // buổi đã nghỉ: chỉ bấm để học lại
     if (drag.mode === 'new') {
       const m = snap(minAt(drag.col, e.clientY));
       drag.b = Math.max(H0 * 60, Math.min(H1 * 60, m === drag.a ? drag.a + SNAP : m));
@@ -287,7 +308,52 @@
 
   // ---- hộp sửa
   function closePop() { $('pop').classList.remove('on'); }
+  function showPop(pop, cx, cy) {
+    pop.classList.add('on');
+    const wr = $('wrap').getBoundingClientRect();
+    const left = Math.max(8, Math.min(wr.width - 258, cx - wr.left + 10));
+    const top = Math.max(8, Math.min(wr.height - pop.offsetHeight - 8, cy - wr.top - 20));
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+  }
+  const toMin = v => { const [h, mm] = (v || '').split(':').map(Number); return isNaN(h) ? null : h * 60 + (mm || 0); };
+  function openClassPop(x, cx, cy) {
+    const pop = $('pop');
+    const [, m, d] = x.date.split('-'), [, om, od] = x.orig.date.split('-');
+    const changed = x.cancel || moved(x);
+    pop.innerHTML =
+      '<h4>Buổi học · ' + d + '/' + m + '</h4><div id="pc"></div>' +
+      (changed ? '<label>Giờ gốc: ' + od + '/' + om + ' ' + hm(x.orig.s) + '–' + hm(x.orig.e) + '</label>' : '') +
+      (x.cancel ? '' :
+        '<div class="row"><div style="flex:1"><label>Bắt đầu</label><input id="ps" type="time" step="1800"></div>' +
+        '<div style="flex:1"><label>Kết thúc</label><input id="pe" type="time" step="1800"></div></div>') +
+      '<div class="acts">' +
+      (x.cancel ? '' : '<button class="del" id="poff">Nghỉ buổi này</button>') +
+      (changed ? '<button id="pback">' + (x.cancel ? 'Học lại' : 'Về giờ gốc') + '</button>' : '') +
+      (x.cancel ? '' : '</div><div class="acts">') +
+      '<button id="pcancel">Huỷ</button>' + (x.cancel ? '' : '<button class="pri" id="pok">Lưu</button>') + '</div>';
+    pop.querySelector('#pc').textContent = x.title + (x.sub ? ' · ' + x.sub : '');
+    pop.querySelector('#pcancel').onclick = closePop;
+    const done = () => { closePop(); draw(); emit(); };
+    if (!x.cancel) {
+      pop.querySelector('#ps').value = hm(x.s); pop.querySelector('#pe').value = hm(Math.min(x.e, 23 * 60 + 59));
+      pop.querySelector('#poff').onclick = () => { x.cancel = true; Object.assign(x, x.orig); done(); };
+      pop.querySelector('#pok').onclick = () => {
+        const s = toMin(pop.querySelector('#ps').value), en = toMin(pop.querySelector('#pe').value);
+        if (s === null || en === null || en <= s) { toast('Giờ kết thúc phải sau giờ bắt đầu'); return; }
+        const why = clash(x.date, s, en, x.id);
+        if (why) { toast(why); return; }
+        x.s = s; x.e = en; done();
+      };
+    }
+    if (changed) pop.querySelector('#pback').onclick = () => {
+      const why = clash(x.orig.date, x.orig.s, x.orig.e, x.id);
+      if (why) { toast(why + ' ở giờ gốc'); return; }
+      x.cancel = false; Object.assign(x, x.orig); done();
+    };
+    showPop(pop, cx, cy);
+  }
   function openPop(x, cx, cy) {
+    if (x.kind === 'class') { openClassPop(x, cx, cy); return; }
     const pop = $('pop'), tasks = P.tasks || [];
     const isNew = x.id === null;
     const [, m, d] = x.date.split('-');
@@ -311,7 +377,6 @@
     pop.querySelector('#pcancel').onclick = closePop;
     if (!isNew) pop.querySelector('#pdel').onclick = () => { items = items.filter(i => i.id !== x.id); closePop(); draw(); emit(); };
     pop.querySelector('#pok').onclick = () => {
-      const toMin = v => { const [h, mm] = (v || '').split(':').map(Number); return isNaN(h) ? null : h * 60 + (mm || 0); };
       const s = toMin(pop.querySelector('#ps').value), en = toMin(pop.querySelector('#pe').value);
       if (s === null || en === null || en <= s) { toast('Giờ kết thúc phải sau giờ bắt đầu'); return; }
       const why = clash(x.date, s, en, x.id);
@@ -324,11 +389,7 @@
       items = items.filter(i => i.id !== x.id).concat([next]);
       closePop(); draw(); emit();
     };
-    pop.classList.add('on');
-    const wr = $('wrap').getBoundingClientRect();
-    const left = Math.max(8, Math.min(wr.width - 258, cx - wr.left + 10));
-    const top = Math.max(8, Math.min(wr.height - pop.offsetHeight - 8, cy - wr.top - 20));
-    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+    showPop(pop, cx, cy);
   }
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 

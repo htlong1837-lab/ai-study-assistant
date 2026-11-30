@@ -1,10 +1,10 @@
 """Lịch người dùng tự sửa: lưu/đọc, đọc từ bảng lịch tuần, số ngày tự tính, giờ còn thiếu."""
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from core.contracts import Priority, StudyBlock, Task, TaskStatus
 from modules.scheduler import manual
-from modules.scheduler.model import ScheduleSettings
-from modules.scheduler.slots import free_slots
+from modules.scheduler.model import ClassSession, ScheduleSettings
+from modules.scheduler.slots import busy_intervals, free_slots
 
 
 def _task(tid, deadline, hours=2.0, status=TaskStatus.CONFIRMED):
@@ -15,7 +15,7 @@ def _task(tid, deadline, hours=2.0, status=TaskStatus.CONFIRMED):
 def test_round_trip_keeps_blocks_and_events():
     blocks = [StudyBlock("t1", datetime(2026, 12, 1, 8), datetime(2026, 12, 1, 9, 30))]
     events = [manual.PersonalEvent("Đi làm thêm", datetime(2026, 12, 2, 18), datetime(2026, 12, 2, 21))]
-    got_blocks, got_events = manual.load(manual.dump(blocks, events))
+    got_blocks, got_events = manual.load(manual.dump(blocks, events, []))
     assert got_blocks == blocks
     assert got_events == events
 
@@ -35,7 +35,8 @@ def test_from_component_drops_unknown_tasks_and_sorts():
                         {"task_id": "t1", "start": "2026-12-01T08:00", "end": "2026-12-01T09:00"},
                         {"task_id": "gone", "start": "2026-12-01T10:00", "end": "2026-12-01T11:00"}],
              "events": [{"title": "", "start": "2026-12-03T18:00", "end": "2026-12-03T19:00"}]}
-    blocks, events = manual.from_component(value, {"t1", "t2"})
+    blocks, events, classes = manual.from_component(value, {"t1", "t2"})
+    assert classes == []
     assert [b.task_id for b in blocks] == ["t1", "t2"]
     assert events[0].title == "Việc riêng"
 
@@ -64,3 +65,38 @@ def test_personal_event_blocks_free_slots():
     assert datetime(2026, 12, 1, 9) not in starts and datetime(2026, 12, 1, 9, 30) not in starts
     assert datetime(2026, 12, 1, 10) in starts
     assert ev.course == "Họp nhóm"
+
+
+def _week(sessions, start=date(2026, 11, 30)):  # thứ Hai
+    return [(a, b, s.course) for a, b, s in busy_intervals(sessions, ScheduleSettings(start=start, days=14))]
+
+
+def test_moving_one_class_changes_only_that_week():
+    csdl = ClassSession(weekday=1, start=time(7), end=time(9, 30), course="CSDL", room="B1")  # thứ Ba
+    key = manual.class_key("CSDL", datetime(2026, 12, 1, 7))
+    moved = manual.ClassChange(key, datetime(2026, 12, 3, 13), datetime(2026, 12, 3, 15, 30))
+    got = _week(manual.apply_class_changes([csdl], [moved]))
+    assert (datetime(2026, 12, 1, 7), datetime(2026, 12, 1, 9, 30), "CSDL") not in got  # tuần này: đã dời
+    assert (datetime(2026, 12, 3, 13), datetime(2026, 12, 3, 15, 30), "CSDL") in got
+    assert (datetime(2026, 12, 8, 7), datetime(2026, 12, 8, 9, 30), "CSDL") in got  # tuần sau: như cũ
+
+
+def test_cancelled_class_frees_time_and_is_listed():
+    csdl = ClassSession(weekday=1, start=time(7), end=time(9, 30), course="CSDL")
+    off = manual.ClassChange(manual.class_key("CSDL", datetime(2026, 12, 1, 7)))
+    sessions = manual.apply_class_changes([csdl], [off])
+    assert len(_week(sessions)) == 1
+    (key, s, a, b), = manual.cancelled_classes([csdl], [off])
+    assert s is csdl and a == datetime(2026, 12, 1, 7) and b == datetime(2026, 12, 1, 9, 30)
+    starts = {x.start for x in free_slots(sessions, ScheduleSettings(start=date(2026, 12, 1), days=1))}
+    assert datetime(2026, 12, 1, 7) in starts
+
+
+def test_class_changes_round_trip_and_stale_ones_are_ignored():
+    changes = [manual.ClassChange(manual.class_key("CSDL", datetime(2026, 12, 1, 7))),
+               manual.ClassChange(manual.class_key("Mạng|máy", datetime(2026, 12, 2, 9)),
+                                  datetime(2026, 12, 2, 13), datetime(2026, 12, 2, 15))]
+    assert manual.load_classes(manual.dump(None, [], changes)) == changes
+    assert manual.load_classes({"classes": [{"key": "rác"}, {"key": "CSDL|2026-12-01T07:00", "start": "x"}]}) == []
+    other = ClassSession(weekday=4, start=time(7), end=time(9), course="CSDL")  # TKB đã đổi: không khớp nữa
+    assert manual.apply_class_changes([other], changes) == [other]

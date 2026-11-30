@@ -173,13 +173,18 @@ prefs = ws.read_state("schedule", {}) or {}  # cài đặt lần xếp trước 
 
 def _reschedule() -> None:
     """Bấm "Xếp lại tự động": bỏ ô đã sửa (giữ việc riêng) trước khi trang chạy, để nút đổi nhãn ngay."""
-    _, keep = manual.load(ws.read_state(manual.STATE))
-    ws.write_state(manual.STATE, manual.dump(None, keep))
+    state = ws.read_state(manual.STATE)
+    _, keep = manual.load(state)
+    ws.write_state(manual.STATE, manual.dump(None, keep, manual.load_classes(state)))  # giữ việc riêng, buổi học đã dời
     st.session_state.pop("sched", None)
     st.session_state["_resched"] = True
 
 
-plan_blocks, events = manual.load(ws.read_state(manual.STATE))  # ô lịch người dùng đã sửa
+_plan_state = ws.read_state(manual.STATE)
+plan_blocks, events = manual.load(_plan_state)  # ô lịch người dùng đã sửa
+class_changes = manual.load_classes(_plan_state)  # buổi lên lớp đã dời hoặc nghỉ
+cancelled = manual.cancelled_classes(sessions, class_changes)
+sessions = manual.apply_class_changes(sessions, class_changes)
 class_sessions = sessions
 sessions = sessions + events  # việc riêng chặn giờ như buổi thi: xếp lại cũng tránh giờ đó
 
@@ -265,11 +270,22 @@ done = progress.done()
 first_week = manual.week_of(today)
 n_weeks = (settings.start + timedelta(days=settings.days - 1) - first_week).days // 7 + 1
 span = replace(settings, start=first_week, days=n_weeks * 7, not_before=None)
-fixed = [{"start": b0.isoformat(timespec="minutes"), "end": b1.isoformat(timespec="minutes"),
-          "kind": "exam" if getattr(s, "is_exam", False) else "class",
-          "title": f"Thi: {s.course}" if getattr(s, "is_exam", False) else s.course,
-          "sub": s.room or ""}
-         for b0, b1, s in busy_intervals(class_sessions, span)]
+_iso = lambda t: t.isoformat(timespec="minutes")  # noqa: E731
+fixed, classes = [], []  # buổi thi: khoá; buổi lên lớp: kéo được từng buổi
+for b0, b1, s in busy_intervals(class_sessions, span):
+    if getattr(s, "is_exam", False):
+        fixed.append({"start": _iso(b0), "end": _iso(b1), "kind": "exam", "title": f"Thi: {s.course}",
+                      "sub": s.room or ""})
+    else:
+        moved = isinstance(s, manual.MovedClass)
+        classes.append({"key": s.key if moved else manual.class_key(s.course, b0), "title": s.course,
+                        "sub": s.room or "", "start": _iso(b0), "end": _iso(b1),
+                        "orig_start": _iso(s.orig_start if moved else b0),
+                        "orig_end": _iso(s.orig_end if moved else b1)})
+for key, s, a, b in cancelled:
+    if span.start <= a.date() < span.start + timedelta(days=span.days):
+        classes.append({"key": key, "title": s.course, "sub": s.room or "", "start": _iso(a), "end": _iso(b),
+                        "orig_start": _iso(a), "orig_end": _iso(b), "cancel": True})
 value = _weekcal.calendar({
     "week": first_week.isoformat(), "today": today.isoformat(),
     "now": clock.now().isoformat(timespec="minutes"),
@@ -279,13 +295,15 @@ value = _weekcal.calendar({
     "blocks": [{"task_id": b.task_id, "start": b.start.isoformat(timespec="minutes"),
                 "end": b.end.isoformat(timespec="minutes"), "done": block_key(b.task_id, b.start) in done}
                for b in blocks],
-    "events": manual.dump(None, events)["events"],
+    "events": manual.dump(None, events, [])["events"],
     "fixed": fixed,
+    "classes": classes,
     "deadlines": [{"at": t.deadline.isoformat(timespec="minutes"), "title": t.title} for t in confirmed],
 })
 if value is not None:
-    new_blocks, new_events = manual.from_component(value, task_ids)
-    ws.write_state(manual.STATE, manual.dump(new_blocks, new_events))
+    new_blocks, new_events, new_classes = manual.from_component(value, task_ids)
+    ws.write_state(manual.STATE, manual.dump(new_blocks, new_events, new_classes))
+    st.session_state.pop("sched", None)  # thời khoá biểu có thể vừa đổi: Hôm nay đọc lại
     st.rerun()
 
 col_today, col_timer = st.columns([3, 2], gap="large")

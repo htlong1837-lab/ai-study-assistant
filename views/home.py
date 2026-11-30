@@ -26,7 +26,8 @@ done = ProgressStore(ws.db_path).done()
 colors = _planner.task_colors(tasks)
 
 # Lịch: dùng kết quả đã xếp ở trang Lập lịch nếu có, không thì xếp nhanh bằng EDF cho 7 ngày.
-plan_blocks, events = manual.load(ws.read_state(manual.STATE))  # ô lịch đã sửa + việc riêng ở trang Lập lịch
+_plan_state = ws.read_state(manual.STATE)
+plan_blocks, events = manual.load(_plan_state)  # ô lịch đã sửa + việc riêng ở trang Lập lịch
 run = st.session_state.get("sched")
 if run and isinstance(run.get("settings"), ScheduleSettings):
     result = next(iter(run["results"].values()))
@@ -34,7 +35,8 @@ if run and isinstance(run.get("settings"), ScheduleSettings):
 else:
     _tt = ws.timetable_source()
     sessions, _err = load_timetable_csv(_tt) if _tt else ([], [])
-    sessions = sessions + load_exams(ws) + events  # buổi thi đã duyệt ở Hộp thư, việc riêng
+    sessions = manual.apply_class_changes(sessions + load_exams(ws), manual.load_classes(_plan_state))
+    sessions = sessions + events  # buổi thi đã duyệt ở Hộp thư, buổi học đã dời, việc riêng
     prefs = ws.read_state("schedule", {}) or {}  # cài đặt đã lưu ở trang Lập lịch
     try:
         settings = ScheduleSettings(
