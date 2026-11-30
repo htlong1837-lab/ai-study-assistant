@@ -1,10 +1,9 @@
 from dataclasses import replace
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 
 import hashlib
 import io
 
-import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -27,8 +26,9 @@ from modules.scheduler.timetable_image import (
     FIELDS as TT_FIELDS, TimetableImageError, gemini_generate, read_timetable_image,
     to_csv as tt_to_csv,
 )
+from modules.scheduler import manual
 from modules.scheduler.progress import ProgressStore, block_key
-from views import _account, _attachments, _gemini, _planner, _timeline, _ui
+from views import _account, _attachments, _gemini, _planner, _ui, _weekcal
 from views._shared import module_header
 
 module_header("📅 Lập lịch & nhắc nhở", "C")
@@ -169,186 +169,166 @@ if exams:
             st.rerun()
 sessions = sessions + exams
 
-# ---------------------------------------------------------------- 3. Cài đặt
-st.subheader("3. Cài đặt")
+# ---------------------------------------------------------------- 3. Lịch của bạn
+st.subheader("3. Lịch của bạn")
 prefs = ws.read_state("schedule", {}) or {}  # cài đặt lần xếp trước của tài khoản
 
 
-def _pref_time(name: str, default: time) -> time:
-    try:
-        return time.fromisoformat(prefs[name])
-    except (KeyError, TypeError, ValueError):
-        return default
+def _reschedule() -> None:
+    """Bấm "Xếp lại tự động": bỏ ô đã sửa (giữ việc riêng) trước khi trang chạy, để nút đổi nhãn ngay."""
+    _, keep = manual.load(ws.read_state(manual.STATE))
+    ws.write_state(manual.STATE, manual.dump(None, keep))
+    st.session_state.pop("sched", None)
+    st.session_state["_resched"] = True
 
+
+plan_blocks, events = manual.load(ws.read_state(manual.STATE))  # ô lịch người dùng đã sửa
+class_sessions = sessions
+sessions = sessions + events  # việc riêng chặn giờ như buổi thi: xếp lại cũng tránh giờ đó
 
 MODES = ["So sánh cả hai", *ALGORITHMS]
 BLOCKS = [30, 60, 90, 120]
-c1, c2, c3, c4 = st.columns(4)
-start = c1.date_input("Bắt đầu từ", value=clock.today(), format="DD/MM/YYYY")
-days = c2.slider("Số ngày", 7, 35, int(prefs.get("days", 21)))
-day_start, day_end = c3.slider("Khung giờ học", time(5), time(23, 59),
-                               (_pref_time("day_start", time(7)), _pref_time("day_end", time(22))),
-                               step=timedelta(minutes=30), format="HH:mm")
-max_h = c4.number_input("Giờ tối đa/ngày", 0.5, 12.0, float(prefs.get("max_h", 4.0)), step=0.5)
-c1, c2 = st.columns([3, 1])
 ALGO_LABEL = {"EDF": "Nhanh", "CP-SAT": "Tối ưu"}
-mode = c1.radio("Cách xếp", MODES, horizontal=True,
+c1, c2, c3, c4 = st.columns([1.1, 2.2, 1.1, 1.3], vertical_alignment="bottom")
+max_h = c1.number_input("Giờ tối đa/ngày", 0.5, 12.0, float(prefs.get("max_h", 4.0)), step=0.5)
+mode = c2.radio("Cách xếp tự động", MODES, horizontal=True,
                 index=MODES.index(prefs["mode"]) if prefs.get("mode") in MODES else 0,
                 format_func=lambda a: ALGO_LABEL.get(a, a),
                 help="Nhanh: việc có hạn gần nhất làm trước (EDF). "
                      "Tối ưu: cân giờ học giữa các ngày, hạn chế học khuya (CP-SAT).")
-min_block = c2.selectbox("Khối học tối thiểu", BLOCKS,
+min_block = c3.selectbox("Khối học tối thiểu", BLOCKS,
                          index=BLOCKS.index(prefs["min_block"]) if prefs.get("min_block") in BLOCKS else 1,
                          format_func=lambda m: f"{m} phút",
                          help="Không chia nhỏ hơn mức này (trừ việc cần ít giờ hơn).")
+edited_plan = plan_blocks is not None
+c4.button("Xếp lại tự động" if edited_plan else "Xếp lịch tự động", on_click=_reschedule,
+          type="secondary" if edited_plan else "primary", key="run", width="stretch",
+          help="Bỏ các ô bạn đã sửa và để app xếp lại từ đầu (việc riêng vẫn giữ)." if edited_plan
+          else "App tự chia giờ học trước hạn nộp, tránh giờ lên lớp, thi và việc riêng.")
+clicked = st.session_state.pop("_resched", False)
 
-try:
-    settings = ScheduleSettings(
-        start=start, days=days, day_start=day_start, day_end=day_end, max_hours_per_day=max_h,
-        min_block_minutes=min_block, not_before=clock.now() if start <= clock.today() else None,
-        time_limit_s=3.0)  # trong app người dùng đang chờ: 3 giây là đủ tốt (thực nghiệm vẫn dùng 10 giây)
-except ValueError as e:
-    st.error(f"Cài đặt không hợp lệ: {e}")
-    st.stop()
+# Không cần chọn ngày bắt đầu, số ngày hay khung giờ: xếp từ bây giờ tới hạn nộp xa nhất,
+# trong khung 7:00–22:00; muốn khác thì sửa thẳng ô trên lịch.
+today = clock.today()
+settings = ScheduleSettings(start=today, days=manual.horizon_days(tasks, today), max_hours_per_day=max_h,
+                            min_block_minutes=min_block, not_before=clock.now(),
+                            time_limit_s=3.0)  # người dùng đang chờ: 3 giây là đủ tốt (thực nghiệm vẫn dùng 10 giây)
 
-clicked = st.button("Xếp lịch", type="primary", key="run")
-# Mở lại trang (hoặc phiên mới) sau khi đã từng xếp: tự xếp lại theo cài đặt đã lưu và dữ liệu mới nhất.
-auto = "sched" not in st.session_state and prefs.get("ran") and bool(tasks)
-if clicked or auto:
-    if clicked:
-        ws.write_state("schedule", {"days": days, "day_start": day_start.strftime("%H:%M"),
-                                    "day_end": day_end.strftime("%H:%M"), "max_h": max_h, "mode": mode,
-                                    "min_block": min_block, "ran": True})
-    algos = ALGORITHMS if mode == "So sánh cả hai" else (mode,)
-    with st.spinner("Đang xếp lịch..."):
-        st.session_state.sched = {
-            "results": {a: schedule(tasks, sessions, settings, a) for a in algos},
-            "tasks": tasks, "sessions": sessions, "settings": settings}
+if clicked:
+    ws.write_state("schedule", {"max_h": max_h, "mode": mode, "min_block": min_block, "ran": True})
 
 run = st.session_state.get("sched")
 if run and type(run["settings"]) is not ScheduleSettings:
-    run = st.session_state.sched = None  # code vừa được nạp lại (khi phát triển): bỏ kết quả cũ
-if not run:
-    st.stop()
-if not any(t.status is TaskStatus.CONFIRMED for t in run["tasks"]):
-    st.info("Chưa có nhiệm vụ nào được xác nhận.")
-    st.stop()
-results, r_tasks, r_sessions, r_settings = (run[k] for k in ("results", "tasks", "sessions", "settings"))
-r_titles = {t.id: t.title for t in r_tasks}
+    run = None  # code vừa được nạp lại (khi phát triển): bỏ kết quả cũ
+if not edited_plan and tasks and (clicked or not run):
+    algos = ALGORITHMS if mode == "So sánh cả hai" else (mode,)
+    with st.spinner("Đang xếp lịch..."):
+        run = st.session_state.sched = {
+            "results": {a: schedule(tasks, sessions, settings, a) for a in algos},
+            "tasks": tasks, "sessions": sessions, "settings": settings}
 
-# ---------------------------------------------------------------- 4. Kết quả
-st.subheader("4. Kết quả")
-st.dataframe(pd.DataFrame([evaluate(r, r_tasks, r_sessions, r_settings)
-                           for r in results.values()]).set_index("Thuật toán").T.astype(str)
-             .rename(columns=lambda a: ALGO_LABEL.get(a, a)),
-             width="stretch")
-shown = st.radio("Xem lịch của", list(results), horizontal=True,
-                 format_func=lambda a: ALGO_LABEL.get(a, a)) if len(results) > 1 \
-    else next(iter(results))
-result = results[shown]
-r_deadline = {t.id: t.deadline for t in r_tasks}
-for tid, h in result.missing_hours.items():
-    if r_deadline[tid] <= clock.now():
-        st.warning(f"**{r_titles[tid]}** đã quá hạn nộp ({r_deadline[tid]:%H:%M %d/%m}) — "
+task_ids = {t.id for t in tasks}
+confirmed = [t for t in tasks if t.status is TaskStatus.CONFIRMED]
+if edited_plan:
+    blocks = [b for b in plan_blocks if b.task_id in task_ids]
+    missing = manual.missing_hours(blocks, tasks)
+    st.caption("✏️ Đây là lịch bạn đã sửa. Bấm **Xếp lại tự động** nếu muốn app xếp lại từ đầu.")
+elif run:
+    results = run["results"]
+    if len(results) > 1:
+        with st.expander("So sánh hai cách xếp"):
+            st.dataframe(pd.DataFrame([evaluate(r, run["tasks"], run["sessions"], run["settings"])
+                                       for r in results.values()]).set_index("Thuật toán").T.astype(str)
+                         .rename(columns=lambda a: ALGO_LABEL.get(a, a)), width="stretch")
+            shown = st.radio("Dùng lịch của", list(results), horizontal=True, key="shown_algo",
+                             format_func=lambda a: ALGO_LABEL.get(a, a))
+    else:
+        shown = next(iter(results))
+    blocks = [b for b in results[shown].blocks if b.task_id in task_ids]
+    missing = results[shown].missing_hours
+else:
+    blocks, missing = [], {}
+if not confirmed:
+    st.info("Chưa có nhiệm vụ nào được xác nhận. Tích **Xác nhận** ở mục 1 để app xếp giờ học, "
+            "hoặc bấm vào ô trống trên lịch để thêm việc riêng.", icon="🗂️")
+
+deadline_of = {t.id: t.deadline for t in tasks}
+for tid, h in missing.items():
+    if tid not in titles:
+        continue
+    if deadline_of[tid] <= clock.now():
+        st.warning(f"**{titles[tid]}** đã quá hạn nộp ({deadline_of[tid]:%H:%M %d/%m}) — "
                    "không còn thời gian để xếp.", icon="⌛")
     else:
-        st.warning(f"**{r_titles[tid]}** thiếu {h:g} giờ trước hạn nộp — không đủ thời gian rảnh.")
+        st.warning(f"**{titles[tid]}** còn thiếu {h:g} giờ trước hạn nộp ({deadline_of[tid]:%H:%M %d/%m}).")
 
-# Lịch tuần
-weeks = sorted({d - timedelta(days=d.weekday()) for d in
-                (r_settings.start + timedelta(days=i) for i in range(r_settings.days))})
-week = st.select_slider("Tuần", weeks, format_func=lambda w: f"{w:%d/%m} – {w + timedelta(days=6):%d/%m}")
-week_days = [week + timedelta(days=i) for i in range(7)]
-day_label = {d: f"{WEEKDAY_VN[d.weekday()]} {d:%d/%m}" for d in week_days}
-
-used_ids = [t.id for t in r_tasks if t.id in {b.task_id for b in result.blocks}]
-task_color = _planner.task_colors(r_tasks)
+task_color = _planner.task_colors(tasks)
 progress = ProgressStore(ws.db_path)
 done = progress.done()
-default_day = clock.today() if clock.today() in week_days else week_days[0]
-day = st.segmented_control(
-    "Ngày", week_days, default=default_day, key=f"tl_day_{week}",
-    format_func=lambda d: f"{WEEKDAY_VN[d.weekday()]} · {d:%d}") or default_day
+first_week = manual.week_of(today)
+n_weeks = (settings.start + timedelta(days=settings.days - 1) - first_week).days // 7 + 1
+span = replace(settings, start=first_week, days=n_weeks * 7, not_before=None)
+fixed = [{"start": b0.isoformat(timespec="minutes"), "end": b1.isoformat(timespec="minutes"),
+          "kind": "exam" if getattr(s, "is_exam", False) else "class",
+          "title": f"Thi: {s.course}" if getattr(s, "is_exam", False) else s.course,
+          "sub": s.room or ""}
+         for b0, b1, s in busy_intervals(class_sessions, span)]
+value = _weekcal.calendar({
+    "week": first_week.isoformat(), "today": today.isoformat(),
+    "now": clock.now().isoformat(timespec="minutes"),
+    "weeks": [(first_week + timedelta(weeks=i)).isoformat() for i in range(n_weeks)],
+    "h0": 6, "h1": 24,
+    "tasks": [{"id": t.id, "title": t.title, "color": task_color[t.id]} for t in confirmed],
+    "blocks": [{"task_id": b.task_id, "start": b.start.isoformat(timespec="minutes"),
+                "end": b.end.isoformat(timespec="minutes"), "done": block_key(b.task_id, b.start) in done}
+               for b in blocks],
+    "events": manual.dump(None, events)["events"],
+    "fixed": fixed,
+    "deadlines": [{"at": t.deadline.isoformat(timespec="minutes"), "title": t.title} for t in confirmed],
+})
+if value is not None:
+    new_blocks, new_events = manual.from_component(value, task_ids)
+    ws.write_state(manual.STATE, manual.dump(new_blocks, new_events))
+    st.rerun()
 
-col_tl, col_side = st.columns([3, 2], gap="large")
-with col_side:
-    day_blocks = [b for b in result.blocks if b.start.date() == day]
-    if day_blocks:
-        with st.container(border=True):
-            st.markdown("##### ✅ Đánh dấu đã học")
-            for b in day_blocks:
-                k = block_key(b.task_id, b.start)
-                ticked = st.checkbox(f"{b.start:%H:%M}–{b.end:%H:%M} · {r_titles[b.task_id]}",
-                                     value=k in done, key=f"done_{k}")
-                if ticked != (k in done):
-                    done = progress.set_done(k, ticked)
-                    if ticked and all(block_key(x.task_id, x.start) in done for x in day_blocks):
-                        st.session_state["celebrate"] = True
-                    st.rerun()
+col_today, col_timer = st.columns([3, 2], gap="large")
+with col_today:
+    day_blocks = sorted((b for b in blocks if b.start.date() == today), key=lambda b: b.start)
+    with st.container(border=True):
+        st.markdown("##### ✅ Hôm nay đã học")
+        if not day_blocks:
+            st.caption("Hôm nay không có khối học nào.")
+        for b in day_blocks:
+            k = block_key(b.task_id, b.start)
+            ticked = st.checkbox(f"{b.start:%H:%M}–{b.end:%H:%M} · {titles[b.task_id]}",
+                                 value=k in done, key=f"done_{k}")
+            if ticked != (k in done):
+                done = progress.set_done(k, ticked)
+                if ticked and all(block_key(x.task_id, x.start) in done for x in day_blocks):
+                    st.session_state["celebrate"] = True
+                st.rerun()
+        if day_blocks:
             n_done = sum(block_key(b.task_id, b.start) in done for b in day_blocks)
             st.progress(n_done / len(day_blocks), text=f"{n_done}/{len(day_blocks)} khối hôm nay")
+with col_timer:
     _ui.focus_timer()
-with col_tl:
-    items = _planner.day_items(day, result.blocks, r_tasks, r_sessions, r_settings, done, task_color)
-    st.html(_timeline.render(items, clock.now()))
 if st.session_state.pop("celebrate", False):
     _ui.confetti()
     st.toast("Xong hết các khối học trong ngày! 🎉", icon="🏆")
 
+if not blocks:
+    st.stop()
+r_tasks = tasks
 
-def _hour(dt: datetime) -> float:
-    return dt.hour + dt.minute / 60
-
-
-CLASS = "Lên lớp"
-rows = [{"Ngày": day_label[b0.date()], "Từ": _hour(b0), "Đến": _hour(b1),
-         "Màu": "Thi" if getattr(s, "is_exam", False) else CLASS,
-         "Nội dung": f"{s.course} ({s.room})" if s.room else s.course, "Giờ": f"{b0:%H:%M}–{b1:%H:%M}"}
-        for b0, b1, s in busy_intervals(r_sessions, replace(r_settings, start=week, days=7,
-                                                            not_before=None))]
-rows += [{"Ngày": day_label[b.start.date()], "Từ": _hour(b.start), "Đến": _hour(b.end),
-          "Màu": r_titles[b.task_id], "Nội dung": r_titles[b.task_id],
-          "Giờ": f"{b.start:%H:%M}–{b.end:%H:%M}"}
-         for b in result.blocks if b.start.date() in day_label]
-week_view = st.expander("Xem cả tuần")
-if rows:
-    df = pd.DataFrame(rows)
-    df["Nhãn"] = df["Nội dung"].map(lambda s: s if len(s) <= 13 else s[:12] + "…")
-    task_names = [r_titles[t.id] for t in r_tasks if t.id in {b.task_id for b in result.blocks}]
-    days_order = list(day_label.values())
-    base = alt.Chart(df).encode(
-        x=alt.X("Ngày:N", sort=days_order, scale=alt.Scale(domain=days_order),
-                axis=alt.Axis(labelAngle=0, title=None, orient="top")),
-        y=alt.Y("Từ:Q", scale=alt.Scale(domain=[day_start.hour, day_end.hour + 1], reverse=True,
-                                        nice=False), title="Giờ"),
-        tooltip=["Nội dung", "Ngày", "Giờ"])
-    bars = base.mark_bar(cornerRadius=4).encode(
-        y2="Đến:Q",
-        color=alt.Color("Màu:N", title=None, legend=alt.Legend(orient="bottom", columns=2),
-                        scale=alt.Scale(domain=[CLASS, "Thi", *task_names],
-                                        range=[_timeline.CLASS_COLOR, _timeline.EXAM_COLOR,
-                                               *[task_color[t] for t in used_ids]])))
-    labels = base.mark_text(align="left", baseline="top", dx=-38, dy=3, fontSize=10,
-                            color="white").encode(text="Nhãn:N")
-    week_view.altair_chart((bars + labels).properties(height=560), width="stretch")
-else:
-    week_view.caption("Tuần này không có lịch.")
-
-with st.expander("Danh sách khối học"):
-    st.dataframe(pd.DataFrame([{
-        "Ngày": f"{WEEKDAY_VN[b.start.weekday()]} {b.start:%d/%m}", "Từ": f"{b.start:%H:%M}",
-        "Đến": f"{b.end:%H:%M}", "Nhiệm vụ": r_titles[b.task_id], "Giờ": round(b.hours, 1),
-    } for b in result.blocks]), hide_index=True, width="stretch")
-
-# ---------------------------------------------------------------- 5. Nhắc nhở
-st.subheader("5. Nhắc nhở")
+# ---------------------------------------------------------------- 4. Nhắc nhở
+st.subheader("4. Nhắc nhở")
 c1, c2 = st.columns(2)
 before_block = c1.number_input("Nhắc trước khối học (phút)", 0, 240, 30, step=5)
 before_deadline = c2.number_input("Nhắc trước hạn nộp (giờ)", 0, 168, 24)
-reminders = make_reminders(result.blocks, r_tasks, before_block, before_deadline)
+reminders = make_reminders(blocks, r_tasks, before_block, before_deadline)
 
 c1, c2 = st.columns(2)
-c1.download_button("Tải lịch (.ics)", to_ics(result.blocks, r_tasks, before_block, before_deadline),
+c1.download_button("Tải lịch (.ics)", to_ics(blocks, r_tasks, before_block, before_deadline),
                    file_name="lich-hoc.ics", mime="text/calendar",
                    help="Mở file để nhập vào Google Calendar, Outlook hoặc lịch điện thoại.")
 if c2.button("Lưu nhắc nhở cho lệnh gửi định kỳ"):

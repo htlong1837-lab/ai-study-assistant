@@ -8,7 +8,7 @@ import streamlit as st
 from core import clock
 from core.contracts import TaskStatus
 from db.repository import Repository
-from modules.scheduler import schedule
+from modules.scheduler import manual, schedule
 from modules.scheduler.model import WEEKDAY_VN, ScheduleSettings
 from modules.scheduler.progress import ProgressStore, block_key
 from modules.scheduler.slots import busy_intervals
@@ -26,13 +26,14 @@ done = ProgressStore(ws.db_path).done()
 colors = _planner.task_colors(tasks)
 
 # Lịch: dùng kết quả đã xếp ở trang Lập lịch nếu có, không thì xếp nhanh bằng EDF cho 7 ngày.
+plan_blocks, events = manual.load(ws.read_state(manual.STATE))  # ô lịch đã sửa + việc riêng ở trang Lập lịch
 run = st.session_state.get("sched")
 if run and isinstance(run.get("settings"), ScheduleSettings):
     result = next(iter(run["results"].values()))
     sessions, settings = run["sessions"], run["settings"]
 else:
     sessions, _err = load_timetable_csv(ws.timetable_source())
-    sessions = sessions + load_exams(ws)  # buổi thi đã duyệt ở Hộp thư
+    sessions = sessions + load_exams(ws) + events  # buổi thi đã duyệt ở Hộp thư, việc riêng
     prefs = ws.read_state("schedule", {}) or {}  # cài đặt đã lưu ở trang Lập lịch
     try:
         settings = ScheduleSettings(
@@ -45,10 +46,12 @@ else:
         settings = ScheduleSettings(start=today, days=7, not_before=now)
     result = schedule(tasks, sessions, settings, "EDF")
 
+task_ids = {t.id for t in tasks}
+blocks = [b for b in (plan_blocks if plan_blocks is not None else result.blocks) if b.task_id in task_ids]
 week_start = today - timedelta(days=today.weekday())
-week_blocks = [b for b in result.blocks if week_start <= b.start.date() < week_start + timedelta(days=7)]
+week_blocks = [b for b in blocks if week_start <= b.start.date() < week_start + timedelta(days=7)]
 done_week = sum(block_key(b.task_id, b.start) in done for b in week_blocks)
-today_blocks = [b for b in result.blocks if b.start.date() == today]
+today_blocks = [b for b in blocks if b.start.date() == today]
 due_week = [t for t in tasks if t.status is TaskStatus.CONFIRMED
             and timedelta(0) <= t.deadline - now <= timedelta(days=7)]
 
@@ -75,7 +78,7 @@ left, right = st.columns([3, 2], gap="large")
 with left:
     with st.container(border=True):
         st.markdown(f"#### 🗓️ Hôm nay · {date_vn}")
-        items = _planner.day_items(today, result.blocks, tasks, sessions, settings, done, colors)
+        items = _planner.day_items(today, blocks, tasks, sessions, settings, done, colors)
         st.html(_timeline.render(items, now))
         _ui.link("views/scheduler.py", "Mở lịch đầy đủ", "📅")
     with st.container(border=True):
@@ -84,6 +87,8 @@ with left:
         study_h = {d: sum(b.hours for b in week_blocks if b.start.date() == d) for d in days7}
         class_h = {}
         for b0, b1, _s in busy_intervals(sessions, replace(settings, start=week_start, days=7, not_before=None)):
+            if getattr(_s, "is_event", False):
+                continue
             class_h[b0.date()] = class_h.get(b0.date(), 0) + (b1 - b0).total_seconds() / 3600
         st.html(_ui.week_bars(days7, study_h, class_h, today))
 with right:
