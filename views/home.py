@@ -32,7 +32,8 @@ if run and isinstance(run.get("settings"), ScheduleSettings):
     result = next(iter(run["results"].values()))
     sessions, settings = run["sessions"], run["settings"]
 else:
-    sessions, _err = load_timetable_csv(ws.timetable_source())
+    _tt = ws.timetable_source()
+    sessions, _err = load_timetable_csv(_tt) if _tt else ([], [])
     sessions = sessions + load_exams(ws) + events  # buổi thi đã duyệt ở Hộp thư, việc riêng
     prefs = ws.read_state("schedule", {}) or {}  # cài đặt đã lưu ở trang Lập lịch
     try:

@@ -1,10 +1,8 @@
 from html import escape
-from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-from core import mocks
 from core.contracts import EmailLabel, SafetyStatus
 from modules.email_security import approve_suspicious
 from modules.email_security.handoff import publish_to_modules
@@ -43,8 +41,7 @@ def process_email(raw):
 
 # ---- Trạng thái phiên: thư đã lưu của tài khoản được khôi phục ở _account.current() ----
 if "processed_list" not in st.session_state:
-    raws = mocks.emails_raw() if hasattr(mocks, "emails_raw") else []
-    st.session_state["processed_list"] = [process_email(raw) for raw in raws]
+    st.session_state["processed_list"] = []
 st.session_state.setdefault("forwarded", set())  # id email đã chuyển sang B/A
 st.session_state.setdefault("_raw_of", {})  # id email → mã băm thư thô đã lưu
 
@@ -52,9 +49,6 @@ processed_items = st.session_state["processed_list"]
 
 if "flash" in st.session_state:
     st.success(st.session_state.pop("flash"))
-
-DEMO_DIR = Path(__file__).resolve().parents[1] / "data" / "demo"
-
 
 def _ingest(raws: list[bytes]) -> None:
     known_ids = {p.email.id for p in processed_items}
@@ -138,7 +132,7 @@ else:
                 st.rerun()
         st.caption("DP chỉ đọc thư và không bao giờ thấy mật khẩu của bạn.")
 
-with st.expander("Cách khác: email Yahoo/iCloud, file .eml, email mẫu"):
+with st.expander("Cách khác: email Yahoo/iCloud, file .eml"):
     with st.form("mailbox_login", border=False):
         c_mail, c_pw, c_host = st.columns([2, 2, 1.4])
         address = c_mail.text_input("Email", placeholder="ban@yahoo.com")
@@ -147,13 +141,7 @@ with st.expander("Cách khác: email Yahoo/iCloud, file .eml, email mẫu"):
         if st.form_submit_button("Kết nối"):
             _sync_imap(address, password, host)
     st.divider()
-    c_up, c_demo = st.columns([3, 1], vertical_alignment="bottom")
-    uploaded_files = c_up.file_uploader("File .eml", type=["eml"], accept_multiple_files=True)
-    demo_files = sorted(DEMO_DIR.glob("*.eml"))
-    if demo_files and c_demo.button(
-        "✨ Email mẫu", help="5 email tự soạn: giao bài kèm đề PDF, dời hạn, lừa đảo, lịch nộp bằng Excel và Word, lịch thi bằng Excel."
-    ):
-        _ingest([f.read_bytes() for f in demo_files])
+    uploaded_files = st.file_uploader("File .eml", type=["eml"], accept_multiple_files=True)
     if uploaded_files and st.button("Kiểm tra các file này", type="primary"):
         _ingest([f.read() for f in uploaded_files])
 

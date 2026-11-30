@@ -8,7 +8,6 @@ import pandas as pd
 import streamlit as st
 
 from core import clock
-from core import mocks
 from core.contracts import TaskStatus
 from db.repository import Repository
 from modules.scheduler import ALGORITHMS, schedule
@@ -42,17 +41,14 @@ if b_tasks:
     st.caption("AI chỉ đề xuất: chỉ nhiệm vụ được tích **Xác nhận** mới được xếp vào lịch. "
                f"Nguồn: {len(b_tasks)} nhiệm vụ từ trang Trích xuất "
                f"({sum(t.status is TaskStatus.CONFIRMED for t in b_tasks)} đã xác nhận).")
-elif ws.is_guest:
-    base_tasks = mocks.tasks()
-    st.caption("AI chỉ đề xuất: chỉ nhiệm vụ được tích **Xác nhận** mới được xếp vào lịch. "
-               "Chưa có nhiệm vụ nào từ trang Trích xuất, đang dùng dữ liệu mẫu.")
 else:
     base_tasks = []
     st.info("Lịch của bạn chưa có nhiệm vụ nào. Lấy thư ở trang Hộp thư rồi trích xuất, hoặc dùng "
             "Thêm nhanh ngay dưới đây.", icon="🗂️")
 for s in b_skipped:
     st.warning(f"Không xếp được “{s.title}” ({s.task_id}): {s.reason}")
-_tt_courses, _ = load_timetable_csv(ws.timetable_source())
+_tt_src = ws.timetable_source()
+_tt_courses, _ = load_timetable_csv(_tt_src) if _tt_src else ([], [])
 _planner.quick_add(Repository(ws.db_path), sorted({c.course for c in _tt_courses}), key="sched")
 tasks = []
 if base_tasks:
@@ -142,11 +138,12 @@ if upload is not None:
             ws.save_timetable(data)  # lưu theo tài khoản: lần sau mở lại vẫn còn
             st.toast("Đã lưu thời khoá biểu của bạn.", icon="🗓️")
         upload.seek(0)
-sessions, tt_errors = load_timetable_csv(upload if upload else ws.timetable_source())
+_tt_src = upload if upload else ws.timetable_source()
+sessions, tt_errors = load_timetable_csv(_tt_src) if _tt_src else ([], [])
 c_tt, c_reset = st.columns([4, 1], vertical_alignment="center")
-c_tt.caption(("Đang dùng thời khoá biểu của bạn" if (upload or ws.has_own_timetable())
-              else "Đang dùng thời khoá biểu mẫu") + f" · {len(sessions)} buổi/tuần")
-if ws.has_own_timetable() and not upload and c_reset.button("Dùng bản mẫu", key="tt_reset"):
+c_tt.caption(f"Thời khoá biểu của bạn · {len(sessions)} buổi/tuần" if _tt_src
+             else "Chưa có thời khoá biểu: tải lên để app xếp giờ học tránh giờ lên lớp.")
+if ws.has_own_timetable() and not upload and c_reset.button("Xoá thời khoá biểu", key="tt_reset"):
     ws.reset_timetable()
     st.rerun()
 for err in tt_errors:

@@ -1,7 +1,6 @@
 from datetime import datetime
 import streamlit as st
 
-from core import mocks
 from core.contracts import SafetyStatus, can_forward
 from core.llm_client import get_client
 from db.repository import Repository
@@ -28,9 +27,7 @@ module_header(
 llm_ready = llm_status()
 if msg := st.session_state.pop("extract_flash", None):
     st.toast(msg, icon="📝")
-# Khách thấy email mẫu để dùng thử; người đã đăng nhập chỉ thấy email của chính họ.
-intake = (intake_from_d(st.session_state, mocks.emails, mocks.documents) if ws.is_guest
-          else intake_from_d(st.session_state, list, list))
+intake = intake_from_d(st.session_state, list, list)  # chỉ email và tệp người dùng đã duyệt ở Hộp thư
 
 # ---------------------------------------------------------------- 1. Cổng tiếp nhận Nguồn dữ liệu (Gate)
 st.subheader("1. Nguồn dữ liệu đầu vào (Email & Tài liệu)")
@@ -43,7 +40,7 @@ with c_email:
     if intake.from_d:
         st.caption(f"{len(intake.emails)} email đã duyệt ở trang Hộp thư.")
     else:
-        st.caption("Chưa có email nào được chuyển từ trang Hộp thư, đang dùng dữ liệu mẫu.")
+        st.caption("Chưa có email nào được chuyển từ trang Hộp thư.")
     for e in intake.emails:
         is_safe = can_forward(e, allow_suspicious=intake.allow_suspicious(e))
         if is_safe and e.safety is SafetyStatus.SUSPICIOUS:
@@ -72,46 +69,30 @@ with c_doc:
         for doc in intake.documents:
             st.info(f"**{_ui.file_label(doc.filename)}** ({len(doc.pages)} trang)  \n*Nội dung:* {doc.pages[0].text[:80]}...")
 
-# Nút kích hoạt trích xuất & Demo
-c_act1, c_act2 = st.columns(2)
-with c_act1:
-    if not llm_ready:
-        st.caption("🧩 Chưa có khóa AI: dùng bộ trích xuất theo luật (đọc hạn nộp, tên bài, định dạng, "
-                   "tiêu chí chấm). Độ phủ thấp hơn LLM; câu trích vẫn được kiểm chứng như thường.")
-    if st.button("🚀 Bắt đầu trích xuất email & tài liệu vào DB", key="btn_run_extract", type="primary"):
-        if llm_ready:
-            client, work_repo = get_client(), repo
-        else:
-            client, work_repo = RuleBasedLLM(), NoCacheRepository(repo)
-        with st.spinner("Đang trích xuất và chuẩn hóa bài tập..."):
-            touched: set[str] = set()
-            for e in intake.emails:
-                allow = intake.allow_suspicious(e)
-                if can_forward(e, allow_suspicious=allow):
-                    touched |= set(workflow.process_email(e, client, work_repo, allow_suspicious=allow))
-            for d in intake.documents:
-                touched |= set(workflow.process_document(d, client, work_repo,
-                                                         linked_email=intake.linked_email(d)))
-            for ref, _doc in inbox_files:
-                purpose.mark_done(ws, st.session_state, ref.sha256)
-        st.session_state["extract_flash"] = (
-            f"Đã xử lý xong: {len(touched)} bài tập được tạo hoặc cập nhật." if touched
-            else "Không tìm thấy bài tập nào có hạn nộp trong các nguồn này.")
-        st.rerun()
-
-with c_act2:
-    if st.button("⚡ Tạo tình huống mâu thuẫn mẫu để demo", key="btn_demo_conflict"):
-        repo.add_conflict({
-            "task_id": "t-004",
-            "kind": "deadline",
-            "value_a": "2026-11-20T23:59:00",
-            "source_a": "email:e-001",
-            "value_b": "2026-11-27T23:59:00",
-            "source_b": "doc:de_bai_ai.pdf#p1",
-            "suggestion": "b",
-        })
-        st.warning("Đã tạo tình huống mâu thuẫn hạn nộp mẫu (Email vs PDF) để kiểm thử!")
-        st.rerun()
+# Nút kích hoạt trích xuất
+if not llm_ready:
+    st.caption("🧩 Chưa có khóa AI: dùng bộ trích xuất theo luật (đọc hạn nộp, tên bài, định dạng, "
+               "tiêu chí chấm). Độ phủ thấp hơn LLM; câu trích vẫn được kiểm chứng như thường.")
+if st.button("🚀 Bắt đầu trích xuất email & tài liệu vào DB", key="btn_run_extract", type="primary"):
+    if llm_ready:
+        client, work_repo = get_client(), repo
+    else:
+        client, work_repo = RuleBasedLLM(), NoCacheRepository(repo)
+    with st.spinner("Đang trích xuất và chuẩn hóa bài tập..."):
+        touched: set[str] = set()
+        for e in intake.emails:
+            allow = intake.allow_suspicious(e)
+            if can_forward(e, allow_suspicious=allow):
+                touched |= set(workflow.process_email(e, client, work_repo, allow_suspicious=allow))
+        for d in intake.documents:
+            touched |= set(workflow.process_document(d, client, work_repo,
+                                                     linked_email=intake.linked_email(d)))
+        for ref, _doc in inbox_files:
+            purpose.mark_done(ws, st.session_state, ref.sha256)
+    st.session_state["extract_flash"] = (
+        f"Đã xử lý xong: {len(touched)} bài tập được tạo hoặc cập nhật." if touched
+        else "Không tìm thấy bài tập nào có hạn nộp trong các nguồn này.")
+    st.rerun()
 
 # ---------------------------------------------------------------- 2. Cảnh báo Mâu thuẫn (Conflicts)
 conflicts = [c for c in repo.list_conflicts() if not c.get("resolution")]

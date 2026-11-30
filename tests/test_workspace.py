@@ -41,7 +41,7 @@ def test_guest_folder_is_per_session_and_cleaned(tmp_path):
 
 def test_timetable_saved_per_account(tmp_path):
     ws = workspace.for_user("sv@gmail.com", base=tmp_path)
-    assert not ws.has_own_timetable() and ws.timetable_source().name == "thoi_khoa_bieu.csv"
+    assert not ws.has_own_timetable() and ws.timetable_source() is None  # không còn bản mẫu
     ws.save_timetable(b"thu,bat_dau,ket_thuc,mon,phong\n2,07:00,09:00,CSDL,A1\n")
     assert ws.timetable_source() == ws.timetable_path
     ws.reset_timetable()
@@ -69,12 +69,12 @@ def test_accounts_do_not_see_each_others_tasks(tmp_path, monkeypatch):
     assert not any("dữ liệu mẫu" in c.value for c in at.caption)  # và không bị lẫn dữ liệu mẫu
 
 
-def test_guest_gets_sample_tasks_but_account_does_not(tmp_path, monkeypatch):
+def test_guest_starts_empty_and_no_account_folder(tmp_path, monkeypatch):
     import views._account as account
     monkeypatch.setattr(account.workspace, "GUESTS_DIR", tmp_path / "guests")
     monkeypatch.setattr(account.workspace, "USERS_DIR", tmp_path / "users")
     at = AppTest.from_file(str(ROOT / "views" / "home.py"), default_timeout=60).run()
     assert not at.exception, at.exception
     (guest_db,) = (tmp_path / "guests").glob("*/app.db")
-    assert Repository(guest_db).list_tasks()  # khách có dữ liệu mẫu để dùng thử
+    assert Repository(guest_db).list_tasks() == []  # không còn nhiệm vụ mẫu
     assert not (tmp_path / "users").exists()
