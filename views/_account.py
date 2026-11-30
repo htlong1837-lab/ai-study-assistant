@@ -3,11 +3,10 @@ from __future__ import annotations
 
 from html import escape
 
-from datetime import datetime, timezone
 
 import streamlit as st
 
-from core import mocks, workspace
+from core import workspace
 from core.workspace import Workspace
 
 # Dữ liệu trong phiên gắn với một người; đổi người thì phải xoá để không lộ sang người sau.
@@ -44,38 +43,6 @@ def _session_id() -> str:
         return "khach"
 
 
-def _seed_guest(repo) -> None:
-    """Dữ liệu mẫu cho khách dùng thử: nạp từ core.mocks khi CSDL của phiên còn trống."""
-    existing = repo.list_tasks()
-    if not existing:
-        for t in mocks.tasks():
-            repo.create_task({
-                "id": t.id,
-                "title": t.title,
-                "course": t.course,
-                "deadline": t.deadline.isoformat() if t.deadline else None,
-                "estimated_hours": t.estimated_hours,
-                "priority": t.priority.value,
-                "confidence": t.confidence,
-                "status": t.status.value,
-                "created_at": datetime.now(timezone.utc).isoformat(),
-            })
-            repo.add_sources(t.id, [{
-                "source": t.source,
-                "field": "title",
-                "quote": t.title,
-                "kind": "mock",
-            }])
-            repo.save_assignment_details(t.id, {
-                "raw_deadline_text": f"{t.deadline:%d/%m %H:%M}" if t.deadline else None,
-                "submission_platform": "LMS Đại học Bách Khoa",
-                "submission_format": [".pdf", ".zip"],
-                "naming_convention": "MSSV_HoTen_BaiTap.zip",
-                "grading_criteria": ["Đúng yêu cầu đề bài", "Báo cáo rõ ràng, mạch lạc"],
-                "assumptions": ["Giờ mặc định là 23:59 nếu không ghi rõ"],
-            })
-
-
 def current() -> Workspace:
     """Không gian dữ liệu của người đang dùng: tài khoản Google, hoặc khách theo phiên."""
     user = google_user()
@@ -94,11 +61,6 @@ def current() -> Workspace:
 
         with st.spinner("Đang mở lại hộp thư của bạn…"):
             _inbox.restore(ws, st.session_state)  # vào thẳng trang nào cũng có thư và tài liệu đã duyệt
-    if ws.is_guest and not st.session_state.get("_guest_seeded"):
-        from db.repository import Repository
-
-        _seed_guest(Repository(ws.db_path))
-        st.session_state["_guest_seeded"] = True
     return ws
 
 
@@ -190,6 +152,6 @@ def sidebar() -> None:
                 st.logout()
         else:
             st.html('<div class="nh-acct guest"><span>👋</span><div><b>Bạn đang dùng thử</b>'
-                    '<small>Dữ liệu mẫu, không được lưu lại</small></div></div>')
+                    '<small>Đăng nhập để lưu lại dữ liệu của bạn</small></div></div>')
             if st.button("Đăng nhập bằng Google", key="acct_login", icon=":material/login:", width="stretch"):
                 login()
