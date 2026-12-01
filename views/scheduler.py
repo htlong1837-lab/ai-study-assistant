@@ -14,7 +14,7 @@ from modules.scheduler import ALGORITHMS, schedule
 from modules.scheduler.metrics import evaluate
 from modules.scheduler.model import WEEKDAY_VN, ScheduleSettings
 from modules.scheduler.reminders import (
-    TelegramSender, make_reminders, save_reminders, send_due, to_ics,
+    make_reminders, to_ics,
 )
 from modules.scheduler.slots import busy_intervals
 from modules.scheduler.source import tasks_from_b
@@ -342,29 +342,10 @@ before_block = c1.number_input("Nhắc trước khối học (phút)", 0, 240, 3
 before_deadline = c2.number_input("Nhắc trước hạn nộp (giờ)", 0, 168, 24)
 reminders = make_reminders(blocks, r_tasks, before_block, before_deadline)
 
-c1, c2 = st.columns(2)
-c1.download_button("Tải lịch (.ics)", to_ics(blocks, r_tasks, before_block, before_deadline),
+st.download_button("Tải lịch (.ics)", to_ics(blocks, r_tasks, before_block, before_deadline),
                    file_name="lich-hoc.ics", mime="text/calendar",
-                   help="Mở file để nhập vào Google Calendar, Outlook hoặc lịch điện thoại.")
-if c2.button("Lưu nhắc nhở cho lệnh gửi định kỳ"):
-    save_reminders(reminders, ws.reminders_path)
-    c2.success(f"Đã lưu {len(reminders)} nhắc nhở. Nhắc nhở sẽ gửi qua Telegram khi dịch vụ nhắc đang chạy.")
-
-sender = TelegramSender.from_env()
-if sender is None:
-    st.info("Telegram chưa cấu hình: điền `TELEGRAM_BOT_TOKEN` (tạo bot với @BotFather) và "
-            "`TELEGRAM_CHAT_ID` vào `.env`, rồi khởi động lại.", icon="💬")
-else:
-    c1, c2 = st.columns(2)
-    try:
-        if c1.button("Gửi tin thử"):
-            sender(f"✅ Trợ lý AI học tập: kết nối Telegram thành công ({len(reminders)} nhắc nhở).")
-            c1.success("Đã gửi.")
-        if c2.button("Gửi nhắc nhở đến hạn"):
-            sent = send_due(reminders, clock.now(), sender)
-            c2.success(f"Đã gửi {len(sent)} nhắc nhở.")
-    except RuntimeError as e:
-        st.error(str(e))
+                   help="Mở file để nhập vào Google Calendar, Outlook hoặc lịch điện thoại; "
+                        "điện thoại tự báo trước mỗi khối học và trước hạn nộp.")
 
 with st.expander(f"Danh sách nhắc nhở ({len(reminders)})"):
     for r in reminders:

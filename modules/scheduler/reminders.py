@@ -1,25 +1,18 @@
-"""Nhắc nhở: sinh từ lịch, xuất iCalendar (.ics), gửi Telegram đúng một lần. Xem research R5."""
+"""Nhắc nhở: sinh từ lịch và xuất iCalendar (.ics) để nhập vào Google Calendar hoặc lịch điện thoại.
+
+Lịch điện thoại tự báo theo VALARM trong file, nên app không cần chạy nền để gửi nhắc nhở.
+"""
 from __future__ import annotations
 
-import json
-import urllib.error
-import urllib.request
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
-from typing import Callable
 
-from core import config
 from core.contracts import Reminder, ReminderChannel, StudyBlock, Task, schedulable
-
-STORE = config.CACHE_DIR / "reminders.json"       # nhắc nhở của lịch gần nhất
-SENT_STORE = config.CACHE_DIR / "reminders_sent.json"
-
 
 # --- sinh nhắc nhở ---
 
 def make_reminders(blocks: list[StudyBlock], tasks: list[Task], before_block_min: int = 30,
                    before_deadline_h: int = 24,
-                   channel: ReminderChannel = ReminderChannel.TELEGRAM) -> list[Reminder]:
+                   channel: ReminderChannel = ReminderChannel.ICS) -> list[Reminder]:
     titles = {t.id: t.title for t in tasks}
     out = [Reminder(
         task_id=b.task_id, remind_at=b.start - timedelta(minutes=before_block_min), channel=channel,
@@ -83,78 +76,3 @@ def to_ics(blocks: list[StudyBlock], tasks: list[Task], before_block_min: int = 
                         f"Môn: {t.course}\nNguồn: {t.source}", before_deadline_h * 60, stamp)
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold(line) for line in lines) + "\r\n"
-
-
-# --- Telegram ---
-
-class TelegramSender:
-    def __init__(self, token: str, chat_id: str, timeout: float = 10):
-        self.token, self.chat_id, self.timeout = token, chat_id, timeout
-
-    @classmethod
-    def from_env(cls) -> "TelegramSender | None":
-        token, chat = config.env("TELEGRAM_BOT_TOKEN"), config.env("TELEGRAM_CHAT_ID")
-        return cls(token, chat) if token and chat else None
-
-    def __call__(self, text: str) -> None:
-        req = urllib.request.Request(
-            f"https://api.telegram.org/bot{self.token}/sendMessage",
-            data=json.dumps({"chat_id": self.chat_id, "text": text}).encode("utf-8"),
-            headers={"Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                ok = json.load(resp).get("ok")
-        except urllib.error.HTTPError as e:
-            raise RuntimeError(f"Telegram từ chối ({e.code}): kiểm tra token và chat id") from None
-        except urllib.error.URLError as e:
-            raise RuntimeError(f"Không kết nối được Telegram: {e.reason}") from None
-        if not ok:
-            raise RuntimeError("Telegram trả về lỗi")
-
-
-# --- gửi đúng một lần ---
-
-def _key(r: Reminder) -> str:
-    return f"{r.task_id}|{r.remind_at.isoformat()}|{r.channel.value}"
-
-
-def _load_sent(path: Path) -> set[str]:
-    try:
-        return set(json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        return set()
-
-
-def send_due(reminders: list[Reminder], now: datetime, send: Callable[[str], None],
-             store_path: Path = SENT_STORE, grace: timedelta = timedelta(hours=1)) -> list[Reminder]:
-    """Gửi nhắc nhở đã đến giờ (trễ tối đa `grace`) và chưa từng gửi. Trả danh sách đã gửi."""
-    sent = _load_sent(store_path)
-    done = []
-    for r in sorted(reminders, key=lambda r: r.remind_at):
-        if r.remind_at > now or now - r.remind_at > grace or _key(r) in sent:
-            continue
-        send(r.message)
-        sent.add(_key(r))
-        done.append(r)
-        store_path.parent.mkdir(parents=True, exist_ok=True)
-        store_path.write_text(json.dumps(sorted(sent)), encoding="utf-8")
-    return done
-
-
-# --- lưu nhắc nhở của lịch gần nhất (cho lệnh notify) ---
-
-def save_reminders(reminders: list[Reminder], path: Path = STORE) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps([{
-        "task_id": r.task_id, "remind_at": r.remind_at.isoformat(),
-        "channel": r.channel.value, "message": r.message} for r in reminders],
-        ensure_ascii=False, indent=1), encoding="utf-8")
-
-
-def load_reminders(path: Path = STORE) -> list[Reminder]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return [Reminder(task_id=d["task_id"], remind_at=datetime.fromisoformat(d["remind_at"]),
-                     channel=d["channel"], message=d["message"]) for d in data]
