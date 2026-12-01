@@ -245,13 +245,14 @@ event = st.dataframe(
     hide_index=True,
     width="stretch",
     on_select="rerun",
-    selection_mode="single-row",
+    selection_mode=["single-row", "single-cell"],  # bấm vào ô nào của dòng cũng mở được thư đó
     key="inbox_table",
 )
 
-rows = event.selection.rows
+_sel = event.selection
+rows = list(_sel.rows) or [c[0] for c in getattr(_sel, "cells", [])]
 if not rows:
-    st.info("Chọn một email trong bảng để xem chi tiết và duyệt.")
+    st.info("Bấm vào một email trong bảng để xem chi tiết, lý do bị chặn và duyệt.")
     st.stop()
 
 row = rows[0]
@@ -262,6 +263,16 @@ state = e.safety
 # ---- Chi tiết email ----
 st.subheader(f"✉️ {e.subject}")
 st.write(f"**Từ:** {e.sender}")
+# ---- Lý do chờ duyệt / bị chặn ----
+if forward_state(selected_p) in {"chặn", "chờ duyệt"}:
+    _why = block_reasons(selected_p)
+    _box = st.error if forward_state(selected_p) == "chặn" else st.warning
+    if _why:
+        _title = "bị chặn" if forward_state(selected_p) == "chặn" else "chờ bạn duyệt"
+        _box(f"**Lý do {_title}:**\n\n" + "\n".join(f"- {w}" for w in _why))
+    else:
+        _box("**Lý do:** bộ quét chưa ghi lý do cụ thể (có thể đang ở chế độ rà soát sơ bộ khi chưa có khoá AI).")
+
 st.write(
     f"**Nhãn đề xuất:** `{e.label.value}` — độ tin cậy {e.label_confidence:.0%} "
     "(AI đề xuất, người dùng quyết định)"
@@ -290,16 +301,6 @@ elif findings:
     )
 else:
     st.write("📎 **File đính kèm:** không có")
-
-# ---- Lý do chờ duyệt / bị chặn ----
-if forward_state(selected_p) in {"chặn", "chờ duyệt"}:
-    _why = block_reasons(selected_p)
-    _box = st.error if forward_state(selected_p) == "chặn" else st.warning
-    if _why:
-        _title = "bị chặn" if forward_state(selected_p) == "chặn" else "chờ bạn duyệt"
-        _box(f"**Lý do {_title}:**\n\n" + "\n".join(f"- {w}" for w in _why))
-    else:
-        _box("**Lý do:** bộ quét chưa ghi lý do cụ thể (có thể đang ở chế độ rà soát sơ bộ khi chưa có khoá AI).")
 
 # ---- Nút duyệt theo trạng thái an toàn ----
 st.divider()
