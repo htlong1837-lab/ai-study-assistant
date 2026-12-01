@@ -41,8 +41,10 @@ Sắp nhiệm vụ theo hạn nộp tăng dần (cùng hạn thì ưu tiên cao 
 sớm nhất còn trống, trước hạn, chưa vượt giờ tối đa trong ngày.
 
 Lý do chọn làm baseline: trên một "máy" không có ràng buộc phụ, sắp theo hạn sớm nhất tối thiểu hoá
-độ trễ lớn nhất (quy tắc EDD, Jackson 1955) — một baseline mạnh và dễ giải thích.
-*[Cần kiểm chứng: đọc và trích dẫn nguồn gốc, ví dụ giáo trình lập lịch của Pinedo.]*
+độ trễ lớn nhất (bài toán 1‖L<sub>max</sub>; quy tắc EDD, thường được gán cho Jackson 1955), chứng minh
+bằng đổi chỗ hai việc liền kề sai thứ tự ([Lenstra, Shmoys và cs., *Elements of Scheduling*, arXiv:2001.06005, 2020][elem]). Lưu ý: kết quả
+này chỉ đúng cho một máy, không có giới hạn giờ mỗi ngày; EDD cũng không tối thiểu tổng độ trễ. Một baseline
+mạnh và dễ giải thích.
 
 Hạn chế dự kiến: dồn việc vào những ngày đầu, không cân nhắc độ ưu tiên khi quá tải, không quay lui.
 
@@ -91,23 +93,31 @@ Ba quyết định thiết kế rút ra từ chạy thử (chi tiết trong `spe
 |---|---|---|---|
 | EDF tham lam | Rất nhanh, dễ giải thích | Không tối ưu khi có giới hạn giờ/ngày, ưu tiên | Baseline |
 | CP-SAT | Bảo đảm ràng buộc cứng, tối ưu đa mục tiêu, chứng minh được tối ưu | Chậm hơn (giây), cần chỉnh trọng số | **Chọn** |
-| Quy hoạch nguyên (PuLP/CBC) | Mô hình tương tự | Chậm hơn CP-SAT với biến nhị phân lớn, thêm phụ thuộc | Không chọn |
+| Quy hoạch nguyên (PuLP/CBC) | Mô hình tương tự | Không có sẵn biến khoảng và ràng buộc không chồng lấn như CP-SAT, phải tự mã hoá; thêm phụ thuộc (OR-Tools đã có sẵn) | Không chọn |
 | Giải thuật di truyền | Linh hoạt | Không bảo đảm ràng buộc cứng, khó tái lập | Không chọn |
 | Nhờ LLM xếp lịch | Hiểu ngôn ngữ tự nhiên | Không bảo đảm ràng buộc, khó kiểm chứng | Không chọn |
 
-*[Cần kiểm chứng: nhận định "PuLP/CBC chậm hơn" mới là suy luận, chưa đo trong đồ án này — hoặc đo,
-hoặc bỏ cột lý do này.]*
+Nhóm không đo tốc độ PuLP/CBC trong đồ án này, nên lý do không chọn chỉ dựa trên cách mô hình hoá và số
+phụ thuộc, không dựa trên tốc độ.
 
 ## C.3. Tích hợp vào hệ thống
 
 - Vào: `Task` từ module B, chỉ những task có trạng thái `confirmed`.
 - Ra: `StudyBlock` và `Reminder` (hợp đồng chung trong `core/contracts.py`).
-- Nhắc nhở trước mỗi khối học (mặc định 30 phút) và trước hạn nộp (mặc định 24 giờ):
-  - Xuất file iCalendar `.ics` để nhập vào Google Calendar hoặc lịch điện thoại.
-  - Gửi qua Telegram Bot API, mỗi nhắc nhở đúng một lần (`python -m modules.scheduler.notify`
-    chạy định kỳ).
-- Giao diện: bảng xác nhận nhiệm vụ, tải thời khoá biểu CSV, cài đặt, bảng chỉ số hai thuật toán,
-  lịch tuần.
+- Nhắc nhở trước mỗi khối học (mặc định 30 phút) và trước hạn nộp (mặc định 24 giờ): xuất file
+  iCalendar `.ics` (mỗi khối học và mỗi hạn nộp là một sự kiện có báo trước) để nhập vào Google Calendar
+  hoặc lịch điện thoại. Bản đầu có gửi qua Telegram, nhưng đã bỏ (01/12): cả app dùng chung một bot
+  nên không hợp với nhiều người dùng, và Streamlit Cloud không chạy được tác vụ gửi định kỳ.
+- Giao diện: bảng xác nhận nhiệm vụ; tải thời khoá biểu bằng ảnh, PDF (Gemini đọc, người dùng sửa
+  trước khi lưu) hoặc CSV; lịch thi duyệt từ Hộp thư; bảng chỉ số hai thuật toán (mục "So sánh hai cách
+  xếp"); **lịch tuần sửa trực tiếp**.
+- Lịch tuần sửa trực tiếp (`views/components/week_cal/`, `modules/scheduler/manual.py`): bộ xếp lịch chỉ
+  đề xuất. Người dùng kéo khối học sang ô khác, kéo mép đổi độ dài, thêm khối hoặc việc riêng (đi làm thêm,
+  họp nhóm…), dời hoặc cho nghỉ từng buổi lên lớp (chỉ buổi đó đổi, các tuần khác theo thời khoá biểu).
+  Kéo đè lên giờ thi hay khối khác bị từ chối. Lịch đã sửa lưu theo tài khoản, được trang Hôm nay dùng;
+  "Xếp lại tự động" bỏ các khối đã sửa nhưng giữ việc riêng và buổi học đã dời, và bộ xếp lịch tránh các
+  giờ đó. Không cần chọn ngày bắt đầu hay số ngày: app xếp từ hôm nay tới hạn nộp xa nhất (7–35 ngày),
+  khung 7:00–22:00.
 
 ## C.4. Thí nghiệm và kết quả
 
@@ -180,10 +190,12 @@ Cả hai thuật toán chạy trên đúng cùng dữ liệu; chỉ số tính b
   hay "gọn" đến mức nào.
 - **Số giờ ước tính** lấy từ module B. Ước tính sai thì lịch sai, hệ thống chưa tự điều chỉnh
   theo tiến độ thật.
-- **Nhắc nhở Telegram** chạy theo lệnh định kỳ, chưa có tiến trình nền. Chưa thử với bot thật và
-  chưa thử nhập file `.ics` vào Google Calendar (tiêu chí SC-005 chưa kiểm chứng).
+- **Nhắc nhở chỉ qua file `.ics`:** lịch sửa sau khi nhập phải tải và nhập lại. Chưa thử nhập file
+  `.ics` vào Google Calendar (tiêu chí SC-005 chưa kiểm chứng).
 
 **Hướng phát triển:**
+- Đồng bộ thẳng với Google Calendar thay cho tải `.ics`; nhắc qua Telegram hoặc Zalo theo từng tài
+  khoản, với tác vụ gửi chạy định kỳ bên ngoài (ví dụ GitHub Actions).
 - Xếp lại lịch khi sinh viên đánh dấu xong hoặc bỏ lỡ một khối.
 - Cho người dùng chọn kiểu lịch "đều" hay "gọn" (thay trọng số), và chế độ tối đa số việc kịp hạn.
 - Dùng giới hạn thời gian tất định (`max_deterministic_time`) để kết quả tái lập được hoàn toàn.
@@ -217,8 +229,8 @@ cần mở lại các liên kết để kiểm chứng trước khi nộp.*
 - **Chia việc dài** thành khối nhỏ, có kích thước khối tối thiểu (trang không nêu con số). Chỉ xếp
   trong giờ làm việc người dùng khai báo. Không thấy giới hạn số giờ mỗi ngày.
 - **Giá:** không có gói miễn phí, chỉ dùng thử. Pro AI 19 USD/người/tháng, Business AI
-  29 USD/người/tháng ([bảng giá][mprice]). *[Trang giá ghi "This plan is not available" cạnh cả hai
-  gói — cần mở lại để kiểm tra.]*
+  29 USD/người/tháng ([bảng giá][mprice], mở lại ngày 01/12/2026: cả hai gói đều có nút dùng thử, giá
+  như trên).
 - Motion **không công bố thuật toán** cụ thể, nên không so sánh định lượng được.
 
 ### So sánh với hệ thống của nhóm
@@ -246,3 +258,4 @@ trong kế hoạch nhóm về NotebookLM ở module A.
 [mconsider]: https://www.usemotion.com/help/time-management/auto-scheduling/reference-auto-scheduling/what-auto-scheduling-considers
 [mhow]: https://www.usemotion.com/help/time-management/auto-scheduling/reference-auto-scheduling/how-auto-scheduling-works-behind-the-scenes
 [mprice]: https://www.usemotion.com/pricing
+[elem]: https://arxiv.org/abs/2001.06005

@@ -4,11 +4,16 @@ import {findTextInSpans, newEventId, normalizeRect, normalizeText, selectionStar
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.mjs", import.meta.url).href;
 const send = value => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setComponentValue",value},"*");
 const ready = () => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:componentReady",apiVersion:1},"*");
-const height = () => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setFrameHeight",height:document.body.scrollHeight},"*");
+// Khung đọc cao vừa màn hình và cuộn bên trong (như Google Drive), để thanh trang ở đáy luôn trong tầm nhìn.
+const frameHeight = () => {let h=760;try{h=window.parent.innerHeight-150}catch(e){}return Math.max(460,Math.min(900,Math.round(h)))};
+const height = () => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setFrameHeight",height:frameHeight()},"*");
+try{window.parent.addEventListener("resize",height)}catch(e){}
 const root=document.getElementById("pages"), toolbar=document.getElementById("toolbar");
-let args={}, pdf=null, loadingTask=null, renderObserver=null, selectionText="", requestedPdf=false, pdfBytes=null, zoom=1;
+let args={}, pdf=null, loadingTask=null, pdfLoading=false, renderObserver=null, selectionText="", requestedPdf=false, pdfBytes=null, zoom=1;
 const eventId=()=>newEventId();
 const pageInput=document.getElementById("pageNumber"),pageCount=document.getElementById("pageCount");
+// Số trang ở thanh dưới theo trang đang nằm ở nửa trên khung đọc khi cuộn.
+root.addEventListener("scroll",()=>{if(document.activeElement===pageInput)return;const mid=root.getBoundingClientRect().top+root.clientHeight*.35;let cur=null;for(const p of root.querySelectorAll(".page")){if(p.getBoundingClientRect().top<=mid)cur=p;else break}if(cur)pageInput.value=cur.dataset.page},{passive:true});
 function goToPage(number){
   const total=pdf?.numPages||root.querySelectorAll(".page").length;
   const pageNumber=Math.max(1,Math.min(total,Number(number)||1));pageInput.value=String(pageNumber);
@@ -29,9 +34,9 @@ function selectionRects(sel){
 async function renderPdf(bytes){
   if(renderObserver)renderObserver.disconnect();
   if(loadingTask) await loadingTask.destroy().catch(()=>{});
-  root.replaceChildren(); pdf=null;
+  root.replaceChildren(); pdf=null; pdfLoading=true;
   loadingTask=pdfjs.getDocument({data:bytes,isEvalSupported:false,enableScripting:false,stopAtErrors:false});
-  pdf=await loadingTask.promise;
+  try{pdf=await loadingTask.promise}finally{pdfLoading=false}
   pageCount.textContent=`/ ${pdf.numPages}`;goToPage(Number(pageInput.value)||1);
   const slots=[];
   const firstPage=await pdf.getPage(1), firstBase=firstPage.getViewport({scale:1});
@@ -41,7 +46,7 @@ async function renderPdf(bytes){
     const slot=document.createElement("section");slot.className="page";slot.dataset.page=String(number);slot.dataset.ready="false";
     slot.style.width=`${placeholderViewport.width}px`;slot.style.height=`${placeholderViewport.height}px`;root.append(slot);slots.push(slot);
   }
-  renderObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){pageInput.value=entry.target.dataset.page;renderPage(Number(entry.target.dataset.page),entry.target).catch(error=>{entry.target.dataset.loading="false";showError(error)})}else releasePage(entry.target)}},{rootMargin:"500px"});
+  renderObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){renderPage(Number(entry.target.dataset.page),entry.target).catch(error=>{entry.target.dataset.loading="false";showError(error)})}else releasePage(entry.target)}},{rootMargin:"500px"});
   slots.forEach(slot=>renderObserver.observe(slot)); height();
 }
 
@@ -95,10 +100,10 @@ async function doGoto(go){
 
 function render(next){
   args=next||{};document.getElementById("status").textContent=args.filename||"";document.getElementById("error").textContent="";
-  if(args.pdf_b64){window.renderedDoc=args.doc_id;requestedPdf=false;const binary=atob(args.pdf_b64),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);pdfBytes=bytes;renderPdf(bytes).then(()=>doGoto(args.goto)).catch(showError)}
+  if(args.pdf_b64){window.renderedDoc=args.doc_id;requestedPdf=false;const binary=atob(args.pdf_b64),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);pdfBytes=bytes;renderPdf(bytes).then(()=>doGoto(args.goto)).catch(e=>{if(!/abort/i.test(String(e&&((e.name||"")+(e.message||"")))))showError(e)})}
   else {
     if(args.doc_id!==window.renderedDoc){window.renderedDoc=args.doc_id;if((args.pages||[]).length)renderText(args.pages)}
-    if(!pdf&&args.filename?.toLowerCase().endsWith(".pdf")&&!requestedPdf){requestedPdf=true;send({event_id:eventId(),type:"need_pdf",doc_id:args.doc_id})}
+    if(!pdf&&!pdfLoading&&args.filename?.toLowerCase().endsWith(".pdf")&&!requestedPdf){requestedPdf=true;send({event_id:eventId(),type:"need_pdf",doc_id:args.doc_id})}
     else {root.querySelectorAll(".page").forEach(paintHighlights);doGoto(args.goto)}
   }
 }

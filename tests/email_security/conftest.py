@@ -16,6 +16,18 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
 # ---------------------------------------------------------------------------
+# Cô lập biến môi trường — tránh phụ thuộc .env trên máy cá nhân 
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def isolate_env_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Xóa các API key khỏi env trước mỗi test để không gọi rate limiter/LLM ngoài ý muốn."""
+    for key in ("VIRUSTOTAL_API_KEY", "GEMINI_API_KEY", "LLM_PROVIDER"):
+        monkeypatch.delenv(key, raising=False)
+
+
+# ---------------------------------------------------------------------------
 # Chặn mạng — đảm bảo test không gọi ra ngoài
 # ---------------------------------------------------------------------------
 

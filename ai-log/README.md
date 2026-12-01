@@ -14,6 +14,8 @@ theo [TEMPLATE.md](TEMPLATE.md), ghi **ngay sau phiên**.
 | AI-001 | Long | 2026-10-27 | | Lập kế hoạch đồ án |
 | AI-002 | Long | 2026-11-06 | Claude Code (Opus 5.5) | Chiến lược, repo, khung dự án, module C, thí nghiệm, nháp SP2 phần C — [chi tiết](AI-002-long-claude-code.md) |
 | AI-B001 | Duy | 2026-11-08 | Antigravity (Gemini 3.8 Flash) | Toàn bộ Phase 1–7 Module B: CSDL SQLite, chuẩn hoá ngày giờ tiếng Việt, trích xuất LLM có cấu trúc, phát hiện mâu thuẫn & dời hạn, máy trạng thái duyệt task, benchmark 20 bài tập giả định, tích hợp email đã duyệt từ Module D — [chi tiết](AI-B001-duy-antigravity-code.md) |
+| AI-003 | Long | 2026-11-06 → 2026-12-01 | Claude Code (Opus 5.5) | Review và merge PR, nối module, giao diện DP, đăng nhập Google/Gmail/Drive, triển khai Cloud, lịch tuần, đối chiếu đề — [chi tiết](AI-003-long-claude-code.md) |
+| AI-B001 | Duy | 2026-11-08 | Antigravity (Gemini 3.8 Flash) | Toàn bộ Phase 1–7 Module B: CSDL SQLite, chuẩn hoá ngày giờ tiếng Việt, trích xuất LLM có cấu trúc, phát hiện mâu thuẫn & dời hạn, máy trạng thái duyệt task, benchmark 20 bài tập thật, tích hợp email đã duyệt từ Module D — [chi tiết](AI-B001-duy-antigravity-code.md) |
 | AI-D001 | Hoàng Minh | 2026-11-08 | Antigravity (Claude Sonnet 4.6 Thinking) | Phân tích chức năng module D — [chi tiết](AI-D001-minh-antigravity-review.md) |
 | AI-D002 | Hoàng Minh | 2026-11-08 | Claude Web (như ghi trong nhật ký) | Kế hoạch chi tiết module D — [chi tiết](AI-D002-minh-claude-plan.md) |
 | AI-D003 | Hoàng Minh | 2026-11-09 | Antigravity (Claude Sonnet 4.6 Thinking) | Khung pipeline, đọc .eml (WP-00, WP-01) — [chi tiết](AI-D003-minh-antigravity-code.md) |

@@ -45,17 +45,13 @@ class Workspace:
     def timetable_path(self) -> Path:
         return self.root / "thoi_khoa_bieu.csv"
 
-    @property
-    def reminders_path(self) -> Path:
-        return self.root / "reminders.json"
-
     def ensure(self) -> Workspace:
         self.root.mkdir(parents=True, exist_ok=True)
         return self
 
-    def timetable_source(self) -> Path:
-        """Thời khoá biểu người dùng đã lưu, nếu chưa có thì bản mẫu."""
-        return self.timetable_path if self.timetable_path.is_file() else config.SAMPLE_DIR / "thoi_khoa_bieu.csv"
+    def timetable_source(self) -> Path | None:
+        """Thời khoá biểu người dùng đã lưu, ``None`` nếu chưa tải lên."""
+        return self.timetable_path if self.timetable_path.is_file() else None
 
     def has_own_timetable(self) -> bool:
         return self.timetable_path.is_file()
