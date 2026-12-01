@@ -9,15 +9,18 @@
 | Mục đích | Lập chiến lược; tạo repo; khung dự án; module C (EDF, CP-SAT, nhắc nhở); thí nghiệm; nháp SP2 phần C |
 | Prompt đầy đủ | Mục "Hội thoại" bên dưới (nguyên văn) |
 | Phản hồi đầy đủ | File xuất gốc: `session-export-1793952087648.zip` (lưu trong Downloads của Long, đính kèm khi nộp SP3). Bên dưới chỉ tóm tắt. |
-| Nhận xét, đánh giá | *[Long tự viết]* |
-| Nội dung được sử dụng | *[Long tự viết — gợi ý: những commit nào giữ nguyên]* |
-| Nội dung chỉnh sửa hoặc loại bỏ | *[Long tự viết — gợi ý: bỏ Dify; các điểm ở mục "Các lần AI tự phát hiện sai" bên dưới]* |
-| Cách kiểm chứng | *[Long tự viết — gợi ý: chạy pytest, mở app, đọc lại research.md, mở lại nguồn Motion/Google]* |
+| Nhận xét, đánh giá | các plan Claude đưa ra chưa phù hợp với định hướng, phải liên tục sửa chữa và nộp lại plan để đưa ra định hướng tốt nhất cho dự án. Cũng như là tìm cá khác để hoàn thành giống như ban đầu định train AI, nhưng sau đó chi phí quá lớn không gánh đc nên phải thay thế bằng cách sử dụng gemini API key |
+| Nội dung được sử dụng | Quyết định bỏ Dify (lượt 3): giữ. Phần chính của module C là CP-SAT, không cần LLM; dùng Dify thì thêm phụ thuộc mạng và phải cài Docker trên máy.<br>Khung dự án (PR #1, merge 06/11): giữ và dùng cho cả nhóm. Gồm hợp đồng dữ liệu core/contracts.py, dữ liệu giả core/mocks.py (để 4 người làm song song), cửa gọi LLM chung core/llm_client.py, bộ nguyên tắc (constitution).<br>Thuật toán lập lịch (PR #2, merge 06/11): giữ EDF làm baseline và CP-SAT làm thuật toán chính (modules/scheduler/edf.py, cpsat.py). Code còn được sửa thêm ở các phiên sau.<br>Nhắc nhở qua file .ics: giữ. Phần gửi Telegram làm trong phiên này đã bỏ ngày 01/12 (xem AI-003).<br>Thí nghiệm so sánh EDF và CP-SAT (commit 862aa24): giữ thiết kế 3 kịch bản × 10 seed và kết quả. Số liệu trong báo cáo C và SP2 lấy từ đây.<br>Nháp báo cáo phần C: giữ làm khung, các chỗ AI đánh dấu "cần kiểm chứng" đã được kiểm tra lại ngày 01/12.<br>Phần giao diện trang Lập lịch làm trong phiên này: chỉ giữ ý tưởng. Giao diện đã làm lại hoàn toàn sau đó (lịch tuần sửa trực tiếp, xem AI-003) |
+| Nội dung chỉnh sửa hoặc loại bỏ | bỏ Dify, các tool ngoài và cách train AI truyền thống, bỏ bot telegram |
+| Cách kiểm chứng | chạy pytest, mở app, đọc lại research.md, mở lại nguồn Motion/Google |
 | Kết quả áp dụng | Repo `htlong1837-lab/ai-study-assistant`: PR #1 (khung), PR #2 (module C), commit `862aa24` (thí nghiệm) và commit tiếp theo (khảo sát, khung SP2) |
 
-## Hội thoại (prompt nguyên văn, phản hồi tóm tắt)
+## Hội thoại (prompt nguyên văn, phản hồi tóm tắt; phản hồi đầy đủ ở file xuất gốc)
 
-| Lượt | Prompt của Long | Phản hồi của AI (tóm tắt) |
+*Bảng chỉ gồm các prompt Long gõ trong khung chat Claude Code. Không gồm các prompt Long dùng trong VS Code
+và phần code Long tự sửa trong VS Code.*
+
+| Lượt | Prompt của Long | Phản hồi của AI (tóm tắt) chỉ để xây sườn cơ bản và được chỉnh sửa sâu trong vs code|
 |---|---|---|
 | 1 | "hiện tại t đang phải làm bài giữa kì nnay, đọc plan, đưa ra chiến lược giúp t hoàn thiện phần của Long + sườn dự án( phần chính là lịch trình), sử dụng repo speckit. và defy để làm. đưa plan thứ m định làm ra để t duyệt trc khi bắt tay vào việc" (kèm đề PDF và kế hoạch DOCX) | Đọc đề và kế hoạch; đề xuất 4 giai đoạn; hiểu "defy" là Dify |
 | 2 | "giai đoạn 0: cái này nếu cài trên máy lạ cx phải tự làm à" | spec-kit không cần trên máy khác; Dify tự host thì máy nào cũng phải cài → đề xuất Dify Cloud + dự phòng |
@@ -44,15 +47,17 @@
    Thí nghiệm chính thức vẫn còn 1/10 seed CP-SAT thua (đã ghi trong báo cáo).
 4. **Spec 003 hứa kết quả tái lập "giống hệt"** — sai với các ca CP-SAT hết giờ; đã sửa spec.
 5. **Câu về định lý Jackson** viết quá mạnh ("EDF tối ưu") → sửa thành "tối thiểu hoá độ trễ lớn
-   nhất trong trường hợp đơn giản"; vẫn cần Long kiểm chứng bằng tài liệu gốc.
+   nhất trong trường hợp đơn giản"; đã kiểm chứng ngày 01/12 (xem mục dưới).
 6. **Bảng khảo sát** có ô "Google Calendar có giao diện tiếng Việt" viết theo trí nhớ, không có
    nguồn → đã thay.
 7. **Lỗi khi phát triển:** sau khi sửa code, kết quả cũ trong Streamlit dùng lớp `TaskStatus` cũ nên
    trang báo "chưa có nhiệm vụ nào được xác nhận" → thêm kiểm tra bỏ kết quả cũ.
 
-## Phần còn phải kiểm chứng (đã đánh dấu trong `docs/report/C-lap-lich.md`)
+## Các điểm cần kiểm chứng từ phiên này (cập nhật 01/12)
 
-- Nguồn gốc quy tắc EDD (Jackson 1955).
-- Nhận định "PuLP/CBC chậm hơn CP-SAT" — chưa đo trong đồ án.
-- Thông tin Motion/Google Calendar (tra ngày 06/11/2026; trang giá Motion ghi "This plan is not available").
-- Gửi Telegram với bot thật; nhập `.ics` vào Google Calendar.
+- Nguồn gốc quy tắc EDD (Jackson 1955): **đã kiểm chứng**, trích *Elements of Scheduling*
+  (Lenstra, Shmoys và cs., arXiv:2001.06005) trong báo cáo C.
+- Nhận định "PuLP/CBC chậm hơn CP-SAT": **đã bỏ** khỏi báo cáo vì nhóm không đo.
+- Trang giá Motion: **đã mở lại** ngày 01/12, giá 19 và 29 USD, không còn dòng "This plan is not available".
+- Gửi Telegram với bot thật: **không còn cần**, Telegram đã bỏ ngày 01/12 (AI-003).
+- Nhập `.ics` vào Google Calendar: **chưa thử**.
