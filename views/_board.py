@@ -32,3 +32,26 @@ def board(files: list[dict], folders: list[dict], broadcast: dict | None, key: s
 def listen(purposes: list[str] | tuple[str, ...], key: str) -> None:
     """Khung ẩn: trang chạy lại khi có tệp mới được xếp vào một trong ``purposes``."""
     _COMPONENT(mode="listen", listen=list(purposes), key=key, default=None)
+
+
+def _fresh(value, key: str):
+    """Giá trị mới (lọc lần chạy lại mang giá trị cũ) hoặc ``None``."""
+    if not isinstance(value, dict):
+        return None
+    seen_key = f"_{key}_nonce"
+    if st.session_state.get(seen_key) == value.get("nonce"):
+        return None
+    st.session_state[seen_key] = value.get("nonce")
+    return value
+
+
+def strip(items: list[dict], selected: str, key: str = "file_strip") -> str | None:
+    """Dải tệp ngang kiểu Google Drive. Trả mã tệp vừa bấm chọn, hoặc ``None``."""
+    value = _fresh(_COMPONENT(mode="strip", items=items, selected=selected, key=key, default=None), key)
+    return value.get("select") if value else None
+
+
+def pages(tiles: list[dict], height: int = 640, key: str = "page_rail") -> int | None:
+    """Cột ảnh trang. Trả số trang vừa bấm, hoặc ``None``."""
+    value = _fresh(_COMPONENT(mode="pages", pages=tiles, height=height, key=key, default=None), key)
+    return int(value["page"]) if value and value.get("page") else None

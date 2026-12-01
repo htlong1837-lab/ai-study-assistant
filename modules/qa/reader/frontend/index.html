@@ -1,9 +1,85 @@
 ﻿<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="./vendor/pdfjs/pdf_viewer.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-html,body{margin:0;width:100%;font:14px system-ui,sans-serif;color:#202124;background:#f4f5f7}.top{position:sticky;top:0;z-index:20;background:white;border-bottom:1px solid #ddd;padding:6px}.controls{display:flex;gap:6px;align-items:center}.controls button,.controls input{padding:5px 8px}.controls input{width:4.5em}.toolbar{display:none;position:fixed;z-index:30;background:white;border:1px solid #ccd;border-radius:8px;padding:5px;box-shadow:0 2px 12px #0003}.toolbar button{margin:3px;padding:7px 10px;border:0;border-radius:6px;background:#e8eefc;cursor:pointer}.status{color:#555;padding:4px 8px}.pages{padding:12px}.page{position:relative;background:white;margin:10px auto;box-shadow:0 1px 7px #0003;overflow:hidden}.page canvas{display:block}.page .textLayer{position:absolute;inset:0;overflow:hidden;pointer-events:auto}.asked-highlight{position:absolute;background:#ffd54f66;border:1px solid #e6ad19;z-index:4;cursor:pointer}.text-document{background:#fff;max-width:850px;min-height:500px;white-space:pre-wrap;padding:30px;margin:12px auto;box-shadow:0 1px 7px #0002}.error{color:#a00;white-space:pre-wrap;padding:10px}html[data-theme="dark"],html[data-theme="dark"] body{color:#eee;background:#1e1f22}html[data-theme="dark"] .top,html[data-theme="dark"] .toolbar{background:#292b30;color:#eee}html[data-theme="dark"] .text-document{background:#292b30;color:#eee}
+/* Giao diện theo trình xem tệp của Google Drive: thanh trên tối, nền tối, thanh trang/phóng to nổi ở đáy. */
+:root{--bg:#3c4043;--bar:rgba(32,33,36,.92);--ink:#e8eaed;--muted:#9aa0a6;--accent:#F07167}
+html[data-theme="light"]{--bg:#e8eaed;--bar:rgba(32,33,36,.88)}
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column}
+html,body{margin:0;width:100%;font:14px "Be Vietnam Pro",system-ui,sans-serif;color:#202124;background:var(--bg);transition:background .25s}
+.top{flex:none;position:relative;z-index:20;display:flex;align-items:center;gap:10px;height:48px;padding:0 10px 0 14px;background:#202124;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.ftype{flex:none;min-width:30px;height:22px;padding:0 5px;border-radius:4px;display:grid;place-items:center;font:700 10px/1 "Be Vietnam Pro",sans-serif;color:#fff;background:#5f6368;letter-spacing:.02em}
+.ftype[data-kind="pdf"]{background:#EA4335}.ftype[data-kind="doc"]{background:#4285F4}.ftype[data-kind="sheet"]{background:#0F9D58}.ftype[data-kind="slide"]{background:#F4B400}.ftype[data-kind="img"]{background:#A142F4}
+.status{flex:1;min-width:0;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.icon-btn{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:var(--ink);font-size:18px;cursor:pointer;display:grid;place-items:center;transition:background .15s}
+.icon-btn:hover{background:rgba(255,255,255,.12)}
+/* thanh nổi ở đáy */
+.controls{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:25;display:flex;align-items:center;gap:2px;padding:4px 6px;border-radius:999px;background:var(--bar);color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.35);transition:opacity .3s,transform .3s;white-space:nowrap}
+.controls.idle{opacity:0;transform:translateX(-50%) translateY(8px);pointer-events:none}
+.controls button{width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:var(--ink);font-size:18px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.controls button:hover{background:rgba(255,255,255,.14)}
+.controls .lbl{font-size:13px;color:var(--ink);padding:0 4px}
+.controls input{width:2.6em;height:24px;border:0;border-radius:6px;background:rgba(255,255,255,.12);color:var(--ink);font:500 13px "Be Vietnam Pro",sans-serif;text-align:center;-moz-appearance:textfield}
+.controls input::-webkit-inner-spin-button,.controls input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.controls input:focus{outline:2px solid var(--accent)}
+#pageCount{font-size:13px;color:var(--muted);padding:0 6px 0 4px}
+.sep{width:1px;height:20px;background:rgba(255,255,255,.22);margin:0 6px}
+#zoomLabel{min-width:42px;text-align:center;font-size:13px}
+/* trang giấy */
+.pages{flex:1;min-height:0;overflow:auto;padding:20px 12px 84px;scroll-padding-top:12px}
+.page{position:relative;background:white;margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.35);overflow:hidden}
+.page canvas{display:block}.page .textLayer{position:absolute;inset:0;overflow:hidden;pointer-events:auto}
+.asked-highlight{position:absolute;background:#ffd54f66;border:1px solid #e6ad19;z-index:4;cursor:pointer}
+.text-document{background:#fff;color:#202124;max-width:850px;min-height:500px;white-space:pre-wrap;padding:36px;margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.35);line-height:1.6}
+.error{flex:none;color:#ffb4ab;white-space:pre-wrap;padding:0 14px}.error:empty{display:none}
+html[data-theme="light"] .error{color:#a00}
+/* menu hỏi khi bôi đen chữ */
+.toolbar{display:none;position:fixed;z-index:30;background:#fff;border-radius:10px;padding:4px;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+.toolbar button{margin:2px;padding:7px 11px;border:0;border-radius:7px;background:transparent;color:#202124;font:500 13px "Be Vietnam Pro",sans-serif;cursor:pointer}
+.toolbar button:hover{background:#FDECE7;color:#C2410C}
 </style></head><body>
-<div class="top"><div class="status" id="status"></div><div class="controls"><button id="prev" type="button" aria-label="Trang trước">‹</button><input id="pageNumber" type="number" min="1" value="1" aria-label="Số trang"><span id="pageCount">/ 0</span><button id="next" type="button" aria-label="Trang sau">›</button><button id="zoomOut" type="button" aria-label="Thu nhỏ">−</button><button id="zoomIn" type="button" aria-label="Phóng to">+</button><button id="theme" type="button">Sáng/tối</button></div><div class="toolbar" id="toolbar"></div></div><div id="error" class="error"></div><div id="pages" class="pages"></div>
+<div class="top">
+  <span class="ftype" id="ftype">FILE</span>
+  <div class="status" id="status"></div>
+  <button class="icon-btn" id="theme" type="button" title="Nền sáng / tối" aria-label="Đổi nền sáng tối">◐</button>
+  <div class="toolbar" id="toolbar"></div>
+</div>
+<div id="error" class="error"></div><div id="pages" class="pages"></div>
+<div class="controls" id="controls">
+  <button id="prev" type="button" aria-label="Trang trước" title="Trang trước">‹</button>
+  <span class="lbl">Trang</span><input id="pageNumber" type="number" min="1" value="1" aria-label="Số trang"><span id="pageCount">/ 0</span>
+  <button id="next" type="button" aria-label="Trang sau" title="Trang sau">›</button>
+  <span class="sep"></span>
+  <button id="zoomOut" type="button" aria-label="Thu nhỏ" title="Thu nhỏ">−</button>
+  <span id="zoomLabel">100%</span>
+  <button id="zoomIn" type="button" aria-label="Phóng to" title="Phóng to">+</button>
+</div>
+<script>
+(function () {
+  // Nhãn loại tệp theo tên tệp (reader.js ghi tên tệp vào #status).
+  const status = document.getElementById('status'), ftype = document.getElementById('ftype');
+  const KINDS = {pdf: ['pdf', 'PDF'], docx: ['doc', 'DOC'], doc: ['doc', 'DOC'], txt: ['doc', 'TXT'], md: ['doc', 'MD'],
+    xlsx: ['sheet', 'XLS'], csv: ['sheet', 'CSV'], pptx: ['slide', 'PPT'], png: ['img', 'IMG'], jpg: ['img', 'IMG'],
+    jpeg: ['img', 'IMG'], webp: ['img', 'IMG'], heic: ['img', 'IMG'], gif: ['img', 'IMG']};
+  const setType = () => {
+    const ext = (status.textContent.split('.').pop() || '').toLowerCase(), k = KINDS[ext] || ['', ext.toUpperCase().slice(0, 4) || 'FILE'];
+    ftype.dataset.kind = k[0]; ftype.textContent = k[1];
+  };
+  new MutationObserver(setType).observe(status, {childList: true, characterData: true, subtree: true});
+  // Mức phóng to (cùng bước với reader.js: 50%–250%, mỗi lần 10%).
+  let zoom = 1;
+  const zl = document.getElementById('zoomLabel'), show = () => { zl.textContent = Math.round(zoom * 100) + '%'; };
+  document.getElementById('zoomIn').addEventListener('click', () => { zoom = Math.min(2.5, zoom + .1); show(); });
+  document.getElementById('zoomOut').addEventListener('click', () => { zoom = Math.max(.5, zoom - .1); show(); });
+  // Thanh nổi tự ẩn khi để yên, hiện lại khi di chuột / cuộn (như Google Drive).
+  const bar = document.getElementById('controls');
+  let timer = null;
+  const wake = () => { bar.classList.remove('idle'); clearTimeout(timer); timer = setTimeout(() => { if (!bar.matches(':hover') && document.activeElement !== document.getElementById('pageNumber')) bar.classList.add('idle'); }, 2500); };
+  ['mousemove', 'scroll', 'wheel', 'touchstart', 'keydown'].forEach(ev => window.addEventListener(ev, wake, {passive: true, capture: true}));
+  wake();
+})();
+</script>
 <script type="module" src="./app/reader.js"></script></body></html>
-

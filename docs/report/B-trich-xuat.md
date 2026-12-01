@@ -1,6 +1,6 @@
 # SP2 — Phần B: Trích xuất yêu cầu bài tập
 
-*Người phụ trách: Duy (46 giờ). Bản nháp tài liệu đặc tả chức năng và đánh giá phục vụ Báo cáo sản phẩm SP2 (Application Track). Bám sát kế hoạch tổng thể đồ án, hợp đồng dữ liệu trong `core/contracts.py` và nguyên tắc thiết kế chung của hệ thống.*
+*Người phụ trách: Duy (46 giờ). Bản nháp tài liệu đặc tả chức năng và đánh giá phục vụ Báo cáo sản phẩm SP2 (Free Track). Bám sát kế hoạch tổng thể đồ án, hợp đồng dữ liệu trong `core/contracts.py` và nguyên tắc thiết kế chung của hệ thống.*
 
 ---
 
@@ -284,7 +284,7 @@ Giao diện của Module B (tại `views/extraction.py`) được thiết kế t
 |---|---|---|---|
 | **Phương án 1: Heuristic & Regex thuần túy** | - Tốc độ tức thì (< 5ms)<br>- Hoàn toàn miễn phí, không tốn token<br>- Không có hiện tượng bịa đặt (hallucination) | - Rất dễ gãy khi giảng viên đổi cách hành văn<br>- Không hiểu ngữ cảnh môn học, không trích được rubric<br>- Không thể phát hiện mâu thuẫn ngữ nghĩa | **Làm bộ lọc phụ:** Dùng làm động cơ chuẩn hóa cụm từ ngày giờ sau khi LLM đã khoanh vùng. |
 | **Phương án 2: Fine-tune mô hình nhỏ (PhoBERT-NER)** | - Chạy được offline cục bộ<br>- Nhận diện thực thể tên môn học, thời gian tương đối tốt | - Mất nhiều thời gian gán nhãn hàng nghìn câu<br>- Không trích xuất được cấu trúc JSON phức tạp hay tiêu chí chấm dài<br>- Vượt quá khung thời gian 5 tuần | **Không chọn** (đã cắt khỏi phạm vi đồ án để tập trung hoàn thiện luồng sản phẩm). |
-| **Phương án 3: LLM Zero-shot/Few-shot có Structured Output (Đề xuất)** | - Hiểu sâu sắc ngữ cảnh tiếng Việt học đường<br>- Trích xuất đồng thời cả hạn nộp, tiêu chí chấm, điều kiện nộp<br>- So sánh đối chiếu ngữ nghĩa giữa 2 tài liệu cực tốt | - Có độ trễ (1–3 giây)<br>- Tiêu tốn chi phí API token | **CHỌN:** Phù hợp hoàn hảo với kiến trúc đồ án Application Track. Kết hợp với bộ luật regex để đạt độ chính xác 100% về ngày giờ. |
+| **Phương án 3: LLM Zero-shot/Few-shot có Structured Output (Đề xuất)** | - Hiểu sâu sắc ngữ cảnh tiếng Việt học đường<br>- Trích xuất đồng thời cả hạn nộp, tiêu chí chấm, điều kiện nộp<br>- So sánh đối chiếu ngữ nghĩa giữa 2 tài liệu cực tốt | - Có độ trễ (1–3 giây)<br>- Tiêu tốn chi phí API token | **CHỌN:** Phù hợp với kiến trúc ứng dụng của đồ án. Kết hợp với bộ luật regex để đạt độ chính xác 100% về ngày giờ. |
 
 **Chiến lược kết hợp tối ưu (Hybrid Pipeline):**
 Hệ thống sử dụng mô hình lai:

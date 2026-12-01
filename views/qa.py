@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace as _dc_replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -9,6 +10,7 @@ import streamlit as st
 from core import config
 from core.llm_client import LLMClient, get_client
 from modules.qa import QAService
+from modules.qa.file_readers import READABLE_EXT
 from modules.qa.loader import read_verified_attachment
 from modules.qa.messages import rejection_message
 from modules.qa.reader.component import render_reader
@@ -16,7 +18,7 @@ from modules.qa.reader.threads import ThreadStore, export_markdown
 from modules.email_security.handoff import verified_document_batches
 from modules.qa.thread_json import threads_from_json, threads_to_json
 from modules.email_security import purpose as _purpose
-from views import _account, _attachments, _board, _gemini, _ui
+from views import _account, _attachments, _board, _gemini, _thumbs, _ui
 
 
 def _display_name(filename: str) -> str:
@@ -98,28 +100,54 @@ else:
 # verified_documents); trước khi mở, kiểm tra lại SHA-256 của tệp trên đĩa.
 # ---------------------------------------------------------------------------
 _board.listen(["assignment", "material"], key="listen_qa")  # Hộp thư vừa xếp tệp: chạy lại
+
+# Kéo tệp từ máy vào: vẫn đi qua bộ quét tệp của Module D, tệp an toàn vào thư mục Tài liệu học.
+_up_round = st.session_state.get("qa_upload_round", 0)
+_uploads = st.file_uploader(
+    "Kéo tệp từ máy vào đây", accept_multiple_files=True, key=f"qa_upload_{_up_round}",
+    type=sorted(ext.lstrip(".") for ext in READABLE_EXT), label_visibility="collapsed",
+    help="PDF, Word, Excel, PowerPoint, ảnh, văn bản… Tệp được quét an toàn như tệp đính kèm trong thư.")
+if _uploads:
+    _msgs, _last = [], None
+    for _f in _uploads:
+        _status, _info = _attachments.add_upload(ws, st.session_state, _f.name, _f.getvalue())
+        if _status == "ok":
+            _last = _info
+        else:
+            _msgs.append(_info)
+    st.session_state["qa_upload_round"] = _up_round + 1  # làm trống ô kéo thả cho lần sau
+    if _last:
+        st.session_state["qa_pick_sha"] = _last  # mở luôn tệp vừa kéo vào
+    st.session_state["qa_upload_msgs"] = _msgs
+    st.rerun()
+for _m in st.session_state.pop("qa_upload_msgs", []):
+    st.error(_m, icon="🛡️")
+
 _inbox_pairs = _attachments.qa_pairs(ws)
 _new = _attachments.arrivals([ref for *_, ref in _inbox_pairs], "qa")
+# Mỗi tệp: (mã, tệp đã quét, tài liệu đã đọc, tên hiển thị, nhãn phụ, mới tới?)
 if _inbox_pairs:
-    options = {
-        f"{'🆕 ' if ref.sha256 in _new else ''}{_ui.file_label(ref.name)} · {_purpose.label(ref.purpose)}":
-            (attachment, parsed)
-        for attachment, parsed, ref in _inbox_pairs
-    }
+    entries = [(ref.sha256, attachment, parsed, ref.name, _purpose.label(ref.purpose), ref.sha256 in _new)
+               for attachment, parsed, ref in _inbox_pairs]
 else:
-    options = {
-        f"📎 {_display_name(parsed.filename)} · từ email": (attachment, parsed)
-        for attachment, parsed in verified_document_batches(st.session_state)
-    }
+    entries = [(attachment.sha256, attachment, parsed, _display_name(parsed.filename), "từ email", False)
+               for attachment, parsed in verified_document_batches(st.session_state)]
 
-if options:
-    st.info(
-        f"📎 Có {len(options)} tệp đính kèm đã qua kiểm tra an toàn từ email. "
-        "Chọn tệp để đọc và hỏi đáp.",
-        icon="🛡️",
-    )
-    choice = st.selectbox("Tài liệu", list(options), key="qa_attachment_picker")
-    attachment, parsed_document = options[choice]
+if entries:
+    # Dải tệp kiểu Google Drive: bấm thẻ để mở tệp.
+    picked = st.session_state.get("qa_pick_sha")
+    if picked not in {e[0] for e in entries}:
+        picked = entries[0][0]
+    clicked = _board.strip([{
+        "sha": sha, "name": name, "label": label, "new": new,
+        "icon": _ui.file_label(name).split(" ", 1)[0],
+        "thumb": (_thumbs.page_images(att.path, sha) or [""])[0],
+    } for sha, att, _doc, name, label, new in entries], picked, key="qa_strip")
+    if clicked and clicked != picked:
+        st.session_state["qa_pick_sha"] = clicked
+        st.rerun()
+    st.session_state["qa_pick_sha"] = picked
+    attachment, parsed_document = next((a, d) for sha, a, d, *_ in entries if sha == picked)
     selected_hash = f"module-d:{attachment.sha256}"
     if st.session_state.get("qa_document_hash") != selected_hash:
         for state_key in ("qa_document", "qa_pdf_bytes"):
@@ -138,8 +166,6 @@ if options:
             st.session_state["qa_answer_cache"] = {}
         except Exception as exc:
             st.error(f"Không thể mở tệp đính kèm: {_safe_error(exc)}")
-    if st.session_state.get("qa_document_hash") == selected_hash:
-        st.success(f"Tài liệu {_display_name(parsed_document.filename)} đã qua kiểm tra an toàn.")
 else:
     # Không tái sử dụng tài liệu cũ khi D chưa chuyển tệp nào.
     for state_key in (
@@ -155,7 +181,7 @@ else:
 
 document = st.session_state.get("qa_document")
 if document is None:
-    st.info("Ở trang Hộp thư, kéo tệp vào thư mục **📝 Bài tập** hoặc **📚 Tài liệu học** để đọc và hỏi ở đây.")
+    st.info("Kéo tệp từ máy vào ô phía trên, hoặc ở trang Hộp thư kéo tệp vào thư mục **📝 Bài tập** hay **📚 Tài liệu học**.")
     st.stop()
 
 empty_pages = sum(len(p.text.strip()) < 20 for p in document.pages)
@@ -166,6 +192,18 @@ if document.pages and empty_pages / len(document.pages) > 0.5:
 
 left, right = st.columns([3, 2], gap="medium")
 with left:
+    _pin = st.container(key="qa_left")  # ghim khi cuộn trang (xem .st-key-qa_left trong _ui)
+    with _pin:
+        rail, view = st.columns([1, 5], gap="small")
+with rail:  # cột ảnh trang: bấm để nhảy tới trang
+    _hash = st.session_state.get("qa_document_hash", "")
+    _sha = _hash.removeprefix("module-d:")
+    _att = next((a for sha, a, *_ in entries if sha == _sha), None) if entries else None
+    _page = _board.pages(_thumbs.page_tiles(_att.path, _sha, document) if _att else [], height=680,
+                         key="qa_pages")
+    if _page:
+        st.session_state["qa_goto"] = {"page": _page, "nonce": uuid4().hex}
+with view:
     try:
         saved_threads = st.session_state.get("qa_threads", {})
         highlights = [
@@ -174,7 +212,7 @@ with left:
             if thread.rects
         ]
         event = render_reader(
-            document,
+            _dc_replace(document, filename=_display_name(document.filename)),
             ask_enabled=bool(api_key),
             pdf_bytes=st.session_state.get("qa_pdf_bytes"),
             session_state=st.session_state,
@@ -308,44 +346,13 @@ with right:
             except Exception as exc:
                 st.error(f"Không thể hỏi tiếp: {_safe_error(exc)}")
 
-    with st.expander("Hỏi toàn tài liệu"):
-        question = st.text_input("Câu hỏi", key="qa_doc_question")
-        if st.button(
-            "Gửi câu hỏi",
-            key="qa_doc_ask",
-            disabled=not (_client().is_configured() and question.strip()),
-        ):
-            try:
-                with st.spinner("Đang tìm trong tài liệu…"):
-                    answer = QAService(
-                        _client(), st.session_state.setdefault("qa_answer_cache", {})
-                    ).ask_question(document, question)
-                st.session_state["qa_doc_answer"] = answer
-            except Exception as exc:
-                st.error(f"Không thể hỏi tài liệu: {_safe_error(exc)}")
-        answer = st.session_state.get("qa_doc_answer")
-        if answer and answer.doc_id == document.doc_id:
-            st.write(answer.text)
-            if answer.status == "rejected":
-                st.warning(rejection_message(answer.rejection_reason))
-            if answer.source == "local_fallback":
-                st.warning("Câu trả lời này được tạo bằng fallback cục bộ.")
-            if answer.background_note:
-                st.info(
-                    "Kiến thức bổ sung của AI, không lấy từ tài liệu: "
-                    + answer.background_note
-                )
-            for index, citation in enumerate(answer.citations):
-                if st.button(
-                    f"Trang {citation.page_num} · {citation.evidence_text[:90]}",
-                    key=f"qa_doc_cite_{answer.answer_id}_{index}",
-                ):
-                    st.session_state["qa_goto"] = {
-                        "page": citation.page_num,
-                        "nonce": uuid4().hex,
-                        "highlight_text": citation.evidence_text,
-                    }
-                    st.rerun()
+    # Hỏi cả tài liệu: dùng thẳng Gemini của Chrome (nút "Ask Gemini" góc trên bên phải), nó đọc được
+    # tài liệu đang mở trên trang này. Ở đây chỉ còn hỏi theo đoạn bôi đen (có trích dẫn trang).
+    st.html(
+        '<div class="dp-askg"><span class="pill"><span class="spark"></span>Ask Gemini</span><div class="tx"><b>Hỏi cả tài liệu?</b> Bấm nút <b>Ask Gemini</b> ở góc trên bên phải '
+        'Chrome. Gemini đọc được tài liệu đang mở ở đây và trả lời thẳng. '
+        '<a href="https://gemini.google.com/app" target="_blank" rel="noopener">Không dùng Chrome? Mở Gemini</a></div></div>'
+    )
 
     st.download_button(
         "Tải hội thoại Markdown",

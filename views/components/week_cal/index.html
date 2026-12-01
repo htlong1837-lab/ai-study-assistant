@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --ink:#2B2D42; --mute:#8D99AE; --line:#ECEAF3; --soft:#F7F6FB; --hour:48px; --accent:#F07167; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; padding:0; background:transparent; font-family:"Be Vietnam Pro",system-ui,sans-serif; color:var(--ink); }
+  .wrap { position:relative; background:#fff; border:1px solid var(--line); border-radius:18px; overflow:hidden; }
+  .bar { display:flex; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .bar .nav { border:1px solid var(--line); background:#fff; border-radius:999px; width:30px; height:30px; cursor:pointer; font:600 15px sans-serif; color:var(--ink); }
+  .bar .nav:disabled { opacity:.35; cursor:default; }
+  .bar .wk { font-weight:700; font-size:14px; min-width:120px; text-align:center; }
+  .bar .today { border:1px solid var(--line); background:#fff; border-radius:999px; padding:5px 11px; font:600 12px "Be Vietnam Pro",sans-serif; cursor:pointer; color:var(--ink); }
+  .bar .hint { flex:1 1 220px; text-align:right; color:var(--mute); font-size:11.5px; }
+  .head { display:grid; grid-template-columns:44px repeat(7, 1fr); border-bottom:1px solid var(--line); }
+  .head div { padding:6px 2px; text-align:center; font-size:11.5px; color:var(--mute); line-height:1.25; }
+  .head div b { display:block; font-size:15px; color:var(--ink); }
+  .head .is-today b { color:#fff; background:var(--accent); border-radius:999px; width:26px; height:26px; line-height:26px; margin:0 auto; }
+  .scroll { position:relative; overflow-y:auto; overscroll-behavior:contain; }
+  .grid { position:relative; display:grid; grid-template-columns:44px repeat(7, 1fr); }
+  .times div { height:var(--hour); font-size:10.5px; color:var(--mute); text-align:right; padding-right:6px; transform:translateY(-7px); }
+  .col { position:relative; border-left:1px solid var(--line); cursor:cell; touch-action:none;
+         background-image:linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(#F6F5FA 1px, transparent 1px);
+         background-size:100% var(--hour), 100% calc(var(--hour) / 2); }
+  .col.is-today { background-color:#FFF8F6; }
+  .col.past { background-color:#FBFBFD; }
+  .ev { position:absolute; left:3px; right:3px; border-radius:8px; padding:3px 6px 6px; font-size:11px; line-height:1.25;
+        overflow:hidden; color:#fff; box-shadow:0 2px 6px rgba(43,45,66,.12); user-select:none; touch-action:none; }
+  .ev .t { font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ev .s { opacity:.9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ev.fixed { color:#3D405B; background:#EEF0F4; border:1px dashed #C9CED6; box-shadow:none; pointer-events:none; }
+  .ev.fixed.exam { background:#F1EAF7; border-color:#C7B3DB; }
+  .ev.edit { cursor:grab; }
+  .ev.edit:hover { filter:brightness(1.04); box-shadow:0 4px 12px rgba(43,45,66,.18); }
+  .ev.personal { background:#3C3341; }
+  .ev.cls { color:#3D405B; background:#EEF0F4; border:1px dashed #AEB5C2; box-shadow:none; }
+  .ev.cls .grip::after { background:#AEB5C2; }
+  .ev.cls.moved { border-style:solid; border-color:#8D99AE; }
+  .ev.cls.off { opacity:.5; background:repeating-linear-gradient(135deg,#F4F5F8 0 6px,#E9EBF0 6px 12px); }
+  .ev.cls.off .t { text-decoration:line-through; }
+  .ev.cls.off .grip { display:none; }
+  .ev.done { opacity:.55; }
+  .ev.done .t::before { content:"✓ "; }
+  .ev.dragging { opacity:.85; cursor:grabbing; z-index:5; box-shadow:0 10px 24px rgba(43,45,66,.25); }
+  .ev.bad { outline:2px solid #E63946; }
+  .ev .grip { position:absolute; left:0; right:0; bottom:0; height:7px; cursor:ns-resize; }
+  .ev .grip::after { content:""; position:absolute; left:50%; bottom:2px; width:18px; height:2px; margin-left:-9px; border-radius:2px; background:rgba(255,255,255,.7); }
+  .ghost { position:absolute; left:3px; right:3px; border-radius:8px; background:rgba(240,113,103,.18); border:2px dashed var(--accent); pointer-events:none; }
+  .dl { position:absolute; left:0; right:0; height:0; border-top:2px solid #E63946; pointer-events:none; z-index:3; }
+  .dl span { position:absolute; right:2px; top:-9px; background:#E63946; color:#fff; border-radius:999px; padding:0 6px; font-size:10px; max-width:95%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .now { position:absolute; left:0; right:0; height:0; border-top:2px solid var(--accent); pointer-events:none; z-index:4; }
+  .now::before { content:""; position:absolute; left:-5px; top:-6px; width:10px; height:10px; border-radius:50%; background:var(--accent); }
+  .pop { position:absolute; z-index:20; width:250px; background:#fff; border:1px solid var(--line); border-radius:14px;
+         box-shadow:0 14px 34px rgba(43,45,66,.2); padding:12px; font-size:12.5px; display:none; }
+  .pop.on { display:block; }
+  .pop h4 { margin:0 0 8px; font-size:13px; }
+  .pop label { display:block; color:var(--mute); font-size:11px; margin:6px 0 3px; }
+  .pop select, .pop input { width:100%; border:1px solid var(--line); border-radius:9px; padding:6px 8px; font:500 12.5px "Be Vietnam Pro",sans-serif; color:var(--ink); background:#fff; }
+  .pop .row { display:flex; gap:6px; }
+  .pop .acts { display:flex; gap:6px; margin-top:10px; }
+  .pop button { flex:1; border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 8px; font:600 12px "Be Vietnam Pro",sans-serif; cursor:pointer; color:var(--ink); }
+  .pop button.pri { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .pop button.del { color:#E63946; }
+  .toast { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); background:#2B2D42; color:#fff; border-radius:999px; padding:6px 14px; font-size:12px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; white-space:nowrap; }
+  .toast.on { opacity:.95; }
+  @media (max-width: 560px) { .bar .hint { display:none; } .ev { font-size:10px; padding:2px 3px 6px; } .ev .s { display:none; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <div class="bar">
+    <button class="nav" id="prev" title="Tuần trước">‹</button>
+    <div class="wk" id="wk"></div>
+    <button class="nav" id="next" title="Tuần sau">›</button>
+    <button class="today" id="today">Tuần này</button>
+    <div class="hint">Kéo khối (cả giờ lên lớp) để dời · kéo mép dưới để đổi độ dài · bấm ô trống để thêm · bấm khối để sửa</div>
+  </div>
+  <div class="head" id="head"></div>
+  <div class="scroll" id="scroll"><div class="grid" id="grid"></div></div>
+  <div class="pop" id="pop"></div>
+  <div class="toast" id="toast"></div>
+</div>
+<script>
+(function () {
+  const send = (type, extra) => parent.postMessage(Object.assign({isStreamlitMessage: true, type}, extra || {}), '*');
+  const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+  const SNAP = 30;
+  let P = null;            // props mới nhất từ Python
+  let week = null;         // ISO thứ Hai đang xem
+  let items = [];          // ô sửa được: {id, kind:'study'|'personal'|'class', task_id, title, date, s, e, done}
+                           // buổi lên lớp thêm: key, sub, orig {date, s, e}, cancel (nghỉ buổi này)
+  let seq = 0;
+  let H0 = 6, H1 = 24, HOUR = 48, viewH = 560, lastHeight = -1, scrolledFor = null;
+  const $ = id => document.getElementById(id);
+
+  // ---- ngày giờ (không dùng múi giờ: mọi thứ là giờ địa phương dạng chuỗi)
+  const pad = n => String(n).padStart(2, '0');
+  function dayNum(iso) { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; }
+  function isoOf(n) { const d = new Date(n * 864e5); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); }
+  function split(dt) { const [d, t] = dt.split('T'); const [h, m] = t.split(':').map(Number); return {date: d, min: h * 60 + m}; }
+  const join = (date, min) => date + 'T' + pad(Math.floor(min / 60)) + ':' + pad(min % 60);
+  const hm = min => pad(Math.floor(min / 60)) + ':' + pad(min % 60);
+  const weekDates = () => Array.from({length: 7}, (_, i) => isoOf(dayNum(week) + i));
+  const label = iso => { const [, m, d] = iso.split('-'); return d + '/' + m; };
+
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200);
+  }
+  function height() {
+    const h = $('wrap').offsetHeight + 2;
+    if (h !== lastHeight) { lastHeight = h; send('streamlit:setFrameHeight', {height: h}); }
+  }
+  function emit() {
+    const blocks = items.filter(x => x.kind === 'study').map(x => ({task_id: x.task_id, start: join(x.date, x.s), end: join(x.date, x.e)}));
+    const events = items.filter(x => x.kind === 'personal').map(x => ({title: x.title, start: join(x.date, x.s), end: join(x.date, x.e)}));
+    const classes = items.filter(x => x.kind === 'class' && (x.cancel || moved(x)))
+      .map(x => x.cancel ? {key: x.key, cancel: true} : {key: x.key, start: join(x.date, x.s), end: join(x.date, x.e)});
+    send('streamlit:setComponentValue', {value: {blocks, events, classes, nonce: Date.now() + Math.random()}, dataType: 'json'});
+  }
+
+  // ---- dữ liệu
+  const moved = x => x.date !== x.orig.date || x.s !== x.orig.s || x.e !== x.orig.e;
+  function load(p) {
+    const tasks = Object.fromEntries((p.tasks || []).map(t => [t.id, t]));
+    items = [];
+    (p.blocks || []).forEach(b => {
+      const a = split(b.start), z = split(b.end);
+      const t = tasks[b.task_id] || {title: b.task_id, color: '#7D8597'};
+      items.push({id: ++seq, kind: 'study', task_id: b.task_id, title: t.title, color: t.color, date: a.date, s: a.min,
+                  e: z.date === a.date ? z.min : 24 * 60, done: !!b.done});
+    });
+    (p.events || []).forEach(v => {
+      const a = split(v.start), z = split(v.end);
+      items.push({id: ++seq, kind: 'personal', title: v.title, date: a.date, s: a.min, e: z.date === a.date ? z.min : 24 * 60});
+    });
+    (p.classes || []).forEach(c => {
+      const a = split(c.start), z = split(c.end), oa = split(c.orig_start), oz = split(c.orig_end);
+      items.push({id: ++seq, kind: 'class', key: c.key, title: c.title, sub: c.sub || '', cancel: !!c.cancel,
+                  date: a.date, s: a.min, e: z.date === a.date ? z.min : 24 * 60,
+                  orig: {date: oa.date, s: oa.min, e: oz.date === oa.date ? oz.min : 24 * 60}});
+    });
+  }
+  function fixedOn(date) {
+    return (P.fixed || []).map(f => ({f, a: split(f.start), z: split(f.end)})).filter(x => x.a.date === date);
+  }
+  function clash(date, s, e, selfId) {
+    if (fixedOn(date).some(x => x.a.min < e && s < x.z.min)) return 'Trùng giờ thi';
+    const hit = items.find(x => x.id !== selfId && !x.cancel && x.date === date && x.s < e && s < x.e);
+    if (hit) return hit.kind === 'class' ? 'Trùng giờ lên lớp' : 'Trùng một khối khác';
+    return null;
+  }
+
+  // ---- vẽ
+  function draw() {
+    const dates = weekDates(), today = P.today;
+    const weeks = P.weeks || [];
+    $('wk').textContent = label(dates[0]) + ' – ' + label(dates[6]);
+    $('prev').disabled = weeks.length && week <= weeks[0];
+    $('next').disabled = weeks.length && week >= weeks[weeks.length - 1];
+    $('head').innerHTML = '<div></div>' + dates.map((d, i) =>
+      '<div class="' + (d === today ? 'is-today' : '') + '">' + DAYS[i] + '<b>' + Number(d.slice(8)) + '</b></div>').join('');
+    const grid = $('grid');
+    grid.style.setProperty('--hour', HOUR + 'px');
+    document.documentElement.style.setProperty('--hour', HOUR + 'px');
+    let html = '<div class="times">';
+    for (let h = H0; h < H1; h++) html += '<div>' + (h === H0 ? '' : pad(h) + ':00') + '</div>';
+    html += '</div>';
+    dates.forEach(d => { html += '<div class="col' + (d === today ? ' is-today' : d < today ? ' past' : '') + '" data-date="' + d + '" style="height:' + (H1 - H0) * HOUR + 'px"></div>'; });
+    grid.innerHTML = html;
+    const y = min => (min - H0 * 60) / 60 * HOUR;
+    grid.querySelectorAll('.col').forEach(col => {
+      const d = col.dataset.date;
+      fixedOn(d).forEach(({f, a, z}) => {
+        const el = document.createElement('div');
+        el.className = 'ev fixed' + (f.kind === 'exam' ? ' exam' : '');
+        el.style.top = y(a.min) + 'px'; el.style.height = Math.max(16, y(z.min) - y(a.min) - 2) + 'px';
+        el.innerHTML = '<div class="t"></div><div class="s"></div>';
+        el.querySelector('.t').textContent = f.title; el.querySelector('.s').textContent = hm(a.min) + '–' + hm(z.min) + (f.sub ? ' · ' + f.sub : '');
+        col.appendChild(el);
+      });
+      items.filter(x => x.date === d).forEach(x => col.appendChild(itemEl(x)));
+      (P.deadlines || []).forEach(dl => {
+        const a = split(dl.at);
+        if (a.date !== d) return;
+        const el = document.createElement('div');
+        el.className = 'dl'; el.style.top = y(Math.max(a.min, H0 * 60)) + 'px';
+        el.innerHTML = '<span></span>'; el.firstChild.textContent = '📌 ' + dl.title;
+        col.appendChild(el);
+      });
+      if (d === today && P.now) {
+        const n = split(P.now).min;
+        if (n >= H0 * 60 && n < H1 * 60) { const el = document.createElement('div'); el.className = 'now'; el.style.top = y(n) + 'px'; col.appendChild(el); }
+      }
+    });
+    $('scroll').style.height = viewH + 'px';
+    if (scrolledFor !== week) {
+      scrolledFor = week;
+      const first = Math.min(7 * 60, ...items.filter(x => dates.includes(x.date)).map(x => x.s));
+      $('scroll').scrollTop = Math.max(0, y(first) - 12);
+    }
+    height();
+  }
+  function place(el, x) {
+    const y = min => (min - H0 * 60) / 60 * HOUR;
+    el.style.top = y(x.s) + 'px';
+    el.style.height = Math.max(16, y(x.e) - y(x.s) - 2) + 'px';
+    el.querySelector('.s').textContent = x.kind === 'class'
+      ? (x.cancel ? 'Nghỉ · ' : '') + hm(x.s) + '–' + hm(x.e) + (x.sub ? ' · ' + x.sub : '') + (!x.cancel && moved(x) ? ' · đã dời' : '')
+      : hm(x.s) + '–' + hm(x.e) + (x.kind === 'personal' ? ' · việc riêng' : '');
+    if (x.kind === 'class') el.classList.toggle('moved', !x.cancel && moved(x));
+  }
+  function itemEl(x) {
+    const el = document.createElement('div');
+    el.className = 'ev edit ' + (x.kind === 'class' ? 'cls' + (x.cancel ? ' off' : '') : x.kind) + (x.done ? ' done' : '');
+    if (x.kind === 'study') el.style.background = x.color;
+    el.dataset.id = x.id;
+    el.innerHTML = '<div class="t"></div><div class="s"></div><div class="grip"></div>';
+    el.querySelector('.t').textContent = x.title;
+    place(el, x);
+    return el;
+  }
+
+  // ---- kéo thả
+  const snap = min => Math.round(min / SNAP) * SNAP;
+  function minAt(col, clientY) { const r = col.getBoundingClientRect(); return H0 * 60 + (clientY - r.top) / HOUR * 60; }
+  function colAt(clientX) {
+    return Array.from(document.querySelectorAll('.col')).find(c => { const r = c.getBoundingClientRect(); return clientX >= r.left && clientX < r.right; });
+  }
+  let drag = null;
+  $('grid').addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    closePop();
+    const evEl = e.target.closest('.ev.edit');
+    const col = e.target.closest('.col');
+    if (!col) return;
+    if (evEl) {
+      const x = items.find(i => i.id === Number(evEl.dataset.id));
+      if (!x) return;
+      drag = {mode: e.target.classList.contains('grip') ? 'resize' : 'move', x, el: evEl, x0: e.clientX, y0: e.clientY,
+              orig: {date: x.date, s: x.s, e: x.e}, grab: minAt(col, e.clientY) - x.s, moved: false};
+    } else {
+      const m = Math.floor(minAt(col, e.clientY) / SNAP) * SNAP;
+      const g = document.createElement('div'); g.className = 'ghost'; col.appendChild(g);
+      drag = {mode: 'new', col, a: m, b: m + 60, ghost: g, x0: e.clientX, y0: e.clientY, moved: false};
+      paintGhost();
+    }
+    $('grid').setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  function paintGhost() {
+    const y = min => (min - H0 * 60) / 60 * HOUR;
+    const s = Math.min(drag.a, drag.b), en = Math.max(drag.a, drag.b);
+    drag.ghost.style.top = y(s) + 'px'; drag.ghost.style.height = (y(en) - y(s) - 2) + 'px';
+  }
+  $('grid').addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 4) drag.moved = true;
+    if (!drag.moved) return;
+    if (drag.x && drag.x.cancel) return;  // buổi đã nghỉ: chỉ bấm để học lại
+    if (drag.mode === 'new') {
+      const m = snap(minAt(drag.col, e.clientY));
+      drag.b = Math.max(H0 * 60, Math.min(H1 * 60, m === drag.a ? drag.a + SNAP : m));
+      paintGhost();
+      return;
+    }
+    const x = drag.x;
+    if (drag.mode === 'resize') {
+      const col = drag.el.parentElement;
+      x.e = Math.max(x.s + SNAP, Math.min(H1 * 60, snap(minAt(col, e.clientY))));
+    } else {
+      const col = colAt(e.clientX) || drag.el.parentElement;
+      const len = drag.orig.e - drag.orig.s;
+      let s = snap(minAt(col, e.clientY) - drag.grab);
+      s = Math.max(H0 * 60, Math.min(H1 * 60 - len, s));
+      x.s = s; x.e = s + len;
+      if (col.dataset.date !== x.date) { x.date = col.dataset.date; col.appendChild(drag.el); }
+      drag.el.classList.add('dragging');
+    }
+    place(drag.el, x);
+    drag.el.classList.toggle('bad', !!clash(x.date, x.s, x.e, x.id));
+  });
+  function endDrag(e) {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (d.mode === 'new') {
+      d.ghost.remove();
+      let s = Math.min(d.a, d.b), en = Math.max(d.a, d.b);
+      if (!d.moved) { s = d.a; en = Math.min(H1 * 60, d.a + 60); }
+      if (en - s < SNAP) en = s + SNAP;
+      const why = clash(d.col.dataset.date, s, en, null);
+      if (why) { toast(why); return; }
+      openPop({id: null, kind: (P.tasks || []).length ? 'study' : 'personal', task_id: (P.tasks[0] || {}).id, title: '',
+               date: d.col.dataset.date, s, e: en}, e.clientX, e.clientY);
+      return;
+    }
+    d.el.classList.remove('dragging', 'bad');
+    const x = d.x;
+    if (!d.moved) { openPop(x, e.clientX, e.clientY); return; }
+    const why = clash(x.date, x.s, x.e, x.id);
+    if (why) { Object.assign(x, d.orig); toast(why + ' — đã trả về chỗ cũ'); draw(); return; }
+    if (x.date === d.orig.date && x.s === d.orig.s && x.e === d.orig.e) return;
+    emit();
+  }
+  $('grid').addEventListener('pointerup', endDrag);
+  $('grid').addEventListener('pointercancel', () => { if (drag) { if (drag.ghost) drag.ghost.remove(); if (drag.x) Object.assign(drag.x, drag.orig); drag = null; draw(); } });
+
+  // ---- hộp sửa
+  function closePop() { $('pop').classList.remove('on'); }
+  function showPop(pop, cx, cy) {
+    pop.classList.add('on');
+    const wr = $('wrap').getBoundingClientRect();
+    const left = Math.max(8, Math.min(wr.width - 258, cx - wr.left + 10));
+    const top = Math.max(8, Math.min(wr.height - pop.offsetHeight - 8, cy - wr.top - 20));
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+  }
+  const toMin = v => { const [h, mm] = (v || '').split(':').map(Number); return isNaN(h) ? null : h * 60 + (mm || 0); };
+  function openClassPop(x, cx, cy) {
+    const pop = $('pop');
+    const [, m, d] = x.date.split('-'), [, om, od] = x.orig.date.split('-');
+    const changed = x.cancel || moved(x);
+    pop.innerHTML =
+      '<h4>Buổi học · ' + d + '/' + m + '</h4><div id="pc"></div>' +
+      (changed ? '<label>Giờ gốc: ' + od + '/' + om + ' ' + hm(x.orig.s) + '–' + hm(x.orig.e) + '</label>' : '') +
+      (x.cancel ? '' :
+        '<div class="row"><div style="flex:1"><label>Bắt đầu</label><input id="ps" type="time" step="1800"></div>' +
+        '<div style="flex:1"><label>Kết thúc</label><input id="pe" type="time" step="1800"></div></div>') +
+      '<div class="acts">' +
+      (x.cancel ? '' : '<button class="del" id="poff">Nghỉ buổi này</button>') +
+      (changed ? '<button id="pback">' + (x.cancel ? 'Học lại' : 'Về giờ gốc') + '</button>' : '') +
+      (x.cancel ? '' : '</div><div class="acts">') +
+      '<button id="pcancel">Huỷ</button>' + (x.cancel ? '' : '<button class="pri" id="pok">Lưu</button>') + '</div>';
+    pop.querySelector('#pc').textContent = x.title + (x.sub ? ' · ' + x.sub : '');
+    pop.querySelector('#pcancel').onclick = closePop;
+    const done = () => { closePop(); draw(); emit(); };
+    if (!x.cancel) {
+      pop.querySelector('#ps').value = hm(x.s); pop.querySelector('#pe').value = hm(Math.min(x.e, 23 * 60 + 59));
+      pop.querySelector('#poff').onclick = () => { x.cancel = true; Object.assign(x, x.orig); done(); };
+      pop.querySelector('#pok').onclick = () => {
+        const s = toMin(pop.querySelector('#ps').value), en = toMin(pop.querySelector('#pe').value);
+        if (s === null || en === null || en <= s) { toast('Giờ kết thúc phải sau giờ bắt đầu'); return; }
+        const why = clash(x.date, s, en, x.id);
+        if (why) { toast(why); return; }
+        x.s = s; x.e = en; done();
+      };
+    }
+    if (changed) pop.querySelector('#pback').onclick = () => {
+      const why = clash(x.orig.date, x.orig.s, x.orig.e, x.id);
+      if (why) { toast(why + ' ở giờ gốc'); return; }
+      x.cancel = false; Object.assign(x, x.orig); done();
+    };
+    showPop(pop, cx, cy);
+  }
+  function openPop(x, cx, cy) {
+    if (x.kind === 'class') { openClassPop(x, cx, cy); return; }
+    const pop = $('pop'), tasks = P.tasks || [];
+    const isNew = x.id === null;
+    const [, m, d] = x.date.split('-');
+    pop.innerHTML =
+      '<h4>' + (isNew ? 'Thêm vào lịch' : 'Sửa ô lịch') + ' · ' + d + '/' + m + '</h4>' +
+      '<label>Nội dung</label><select id="pk">' +
+      tasks.map(t => '<option value="t:' + t.id + '">📖 ' + t.title.replace(/</g, '&lt;') + '</option>').join('') +
+      '<option value="p">🙋 Việc riêng (chặn giờ)</option></select>' +
+      '<div id="pt"><label>Tên việc riêng</label><input id="pn" maxlength="80" placeholder="Ví dụ: đi làm thêm"></div>' +
+      '<div class="row"><div style="flex:1"><label>Bắt đầu</label><input id="ps" type="time" step="1800"></div>' +
+      '<div style="flex:1"><label>Kết thúc</label><input id="pe" type="time" step="1800"></div></div>' +
+      '<div class="acts">' + (isNew ? '' : '<button class="del" id="pdel">Xoá</button>') +
+      '<button id="pcancel">Huỷ</button><button class="pri" id="pok">' + (isNew ? 'Thêm' : 'Lưu') + '</button></div>';
+    const sel = pop.querySelector('#pk'), nameBox = pop.querySelector('#pt'), name = pop.querySelector('#pn');
+    sel.value = x.kind === 'personal' ? 'p' : 't:' + x.task_id;
+    if (!sel.value) sel.selectedIndex = 0;
+    name.value = x.kind === 'personal' ? x.title : '';
+    const sync = () => { nameBox.style.display = sel.value === 'p' ? '' : 'none'; };
+    sel.onchange = sync; sync();
+    pop.querySelector('#ps').value = hm(x.s); pop.querySelector('#pe').value = hm(Math.min(x.e, 23 * 60 + 59));
+    pop.querySelector('#pcancel').onclick = closePop;
+    if (!isNew) pop.querySelector('#pdel').onclick = () => { items = items.filter(i => i.id !== x.id); closePop(); draw(); emit(); };
+    pop.querySelector('#pok').onclick = () => {
+      const s = toMin(pop.querySelector('#ps').value), en = toMin(pop.querySelector('#pe').value);
+      if (s === null || en === null || en <= s) { toast('Giờ kết thúc phải sau giờ bắt đầu'); return; }
+      const why = clash(x.date, s, en, x.id);
+      if (why) { toast(why); return; }
+      const v = sel.value;
+      const t = v.startsWith('t:') ? tasks.find(k => k.id === v.slice(2)) : null;
+      const next = {id: x.id === null ? ++seq : x.id, date: x.date, s, e: en, done: x.done && t && t.id === x.task_id};
+      if (t) Object.assign(next, {kind: 'study', task_id: t.id, title: t.title, color: t.color});
+      else Object.assign(next, {kind: 'personal', title: (name.value || '').trim() || 'Việc riêng'});
+      items = items.filter(i => i.id !== x.id).concat([next]);
+      closePop(); draw(); emit();
+    };
+    showPop(pop, cx, cy);
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+
+  // ---- điều hướng tuần
+  function go(delta) { week = isoOf(dayNum(week) + 7 * delta); closePop(); draw(); }
+  $('prev').onclick = () => go(-1);
+  $('next').onclick = () => go(1);
+  $('today').onclick = () => { week = P.week; closePop(); draw(); };
+
+  function frameSize() {
+    let ph = 800;
+    try { ph = window.parent.innerHeight || ph; } catch (_) {}
+    viewH = Math.max(380, Math.min(720, ph - 260));
+  }
+  window.addEventListener('message', e => {
+    if (!e.data || e.data.type !== 'streamlit:render') return;
+    const p = e.data.args || {};
+    const fresh = !P || p.stamp !== P.stamp;
+    P = p;
+    H0 = p.h0 ?? 6; H1 = p.h1 ?? 24;
+    if (!week || (p.weeks && !p.weeks.includes(week))) week = p.week;
+    if (fresh) load(p);
+    frameSize();
+    draw();
+  });
+  try { window.parent.addEventListener('resize', () => { frameSize(); if (P) draw(); }); } catch (_) {}
+  send('streamlit:componentReady', {apiVersion: 1});
+})();
+</script>
+</body>
+</html>

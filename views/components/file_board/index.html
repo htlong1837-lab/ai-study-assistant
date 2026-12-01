@@ -41,6 +41,31 @@
   .btn.primary:hover { filter:brightness(.95); color:#fff; }
   .pulse { animation: pulse .6s ease; }
   @keyframes pulse { 40% { transform: scale(1.04); box-shadow: 0 0 0 6px rgba(240,113,103,.18); } }
+  /* dải tệp kiểu Google Drive */
+  .strip { display:flex; gap:12px; overflow-x:auto; padding:2px 2px 8px; scroll-snap-type:x proximity; }
+  .strip::-webkit-scrollbar { height:8px; } .strip::-webkit-scrollbar-thumb { background:#E3E5EC; border-radius:8px; }
+  .fc { flex:none; width:176px; border-radius:14px; border:1.5px solid var(--line); background:#fff; cursor:pointer; overflow:hidden;
+        scroll-snap-align:start; transition: box-shadow .15s, border-color .15s, transform .15s; position:relative; }
+  .fc:hover { box-shadow:0 8px 20px rgba(43,45,66,.12); transform: translateY(-2px); }
+  .fc.sel { border-color: var(--coral); box-shadow:0 0 0 3px rgba(240,113,103,.18); }
+  .fc .pv { height:104px; background:#F4F5F8; display:grid; place-items:center; overflow:hidden; border-bottom:1px solid var(--line); }
+  .fc .pv img { width:100%; height:100%; object-fit:cover; object-position:top; }
+  .fc .pv .big { font-size:38px; }
+  .fc .ft { display:flex; align-items:center; gap:7px; padding:8px 10px; }
+  .fc .ft .nm { font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fc .ft .sub { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fc .nw { position:absolute; top:7px; left:7px; font-size:10.5px; font-weight:700; background:#FFE8D6; color:#9A3412; border-radius:999px; padding:2px 7px; }
+  /* cột ảnh trang */
+  .rail { overflow-y:auto; padding:2px 6px 2px 2px; }
+  .rail::-webkit-scrollbar { width:6px; } .rail::-webkit-scrollbar-thumb { background:#E3E5EC; border-radius:6px; }
+  .pg { cursor:pointer; margin-bottom:10px; text-align:center; }
+  .pg .box { border:1.5px solid var(--line); border-radius:8px; background:#fff; overflow:hidden; transition:border-color .15s, box-shadow .15s; }
+  .pg img { width:100%; display:block; }
+  .pg .tx { font-size:8.5px; line-height:1.35; color:#5C6378; text-align:left; padding:6px; height:118px; overflow:hidden; }
+  .pg .no { font-size:11px; color:var(--muted); margin-top:3px; }
+  .pg:hover .box { box-shadow:0 4px 12px rgba(43,45,66,.12); }
+  .pg.on .box { border-color: var(--coral); box-shadow:0 0 0 2px rgba(240,113,103,.25); }
+  .pg.on .no { color: var(--coral); font-weight:700; }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -68,6 +93,8 @@
       lastHeight = -1; send('streamlit:setFrameHeight', {height: 0});
       return;
     }
+    if (args.mode === 'strip') { renderStrip(); return; }
+    if (args.mode === 'pages') { renderPages(); return; }
     files = (args.files || []).map(f => Object.assign({}, f));
     const b = args.broadcast;
     if (b && b.nonce && b.nonce !== lastBroadcast) {  // Python đã lưu xong: báo các tab khác
@@ -122,6 +149,43 @@
       '<div class="folders">' + folders + '</div></div>';
     height();
   }
+
+  // ---- dải tệp đã duyệt (Hỏi đáp): bấm thẻ để mở tệp
+  let stripSel = null, stripArg = null, pageOn = null;
+  function renderStrip() {
+    // app đổi tệp đang mở (ví dụ vừa kéo tệp vào): theo app
+    if (args.selected !== stripArg || !(args.items || []).some(i => i.sha === stripSel)) { stripArg = args.selected; stripSel = args.selected; }
+    root.innerHTML = '<div class="strip">' + (args.items || []).map(i =>
+      '<div class="fc' + (i.sha === stripSel ? ' sel' : '') + '" data-file="' + esc(i.sha) + '" title="' + esc(i.name) + '">' +
+      (i.new ? '<span class="nw">🆕 mới</span>' : '') +
+      '<div class="pv">' + (i.thumb ? '<img alt="" src="' + i.thumb + '">' : '<span class="big">' + esc(i.icon) + '</span>') + '</div>' +
+      '<div class="ft"><span>' + esc(i.icon) + '</span><div style="min-width:0"><div class="nm">' + esc(i.name) + '</div>' +
+      '<div class="sub">' + esc(i.label || '') + '</div></div></div></div>').join('') + '</div>';
+    height();
+  }
+  // ---- cột ảnh trang (Hỏi đáp): bấm để nhảy tới trang trong khung đọc
+  function renderPages() {
+    let h = args.height || 640;
+    try { h = Math.max(460, Math.min(900, Math.round(parent.innerHeight - 150))); } catch (e) {}
+    root.innerHTML = '<div class="rail" style="height:' + h + 'px">' + (args.pages || []).map(pg =>
+      '<div class="pg' + (pg.n === pageOn ? ' on' : '') + '" data-page="' + pg.n + '"><div class="box">' +
+      (pg.thumb ? '<img alt="" src="' + pg.thumb + '">' : '<div class="tx">' + esc(pg.text) + '</div>') +
+      '</div><div class="no">' + pg.n + '</div></div>').join('') + '</div>';
+    lastHeight = -1; height();
+  }
+  root.addEventListener('click', e => {
+    const f = e.target.closest('[data-file]');
+    if (f) {
+      stripSel = f.dataset.file; renderStrip();
+      send('streamlit:setComponentValue', {value: {select: stripSel, nonce: Date.now() + Math.random()}, dataType: 'json'});
+      return;
+    }
+    const pg = e.target.closest('[data-page]');
+    if (pg) {
+      pageOn = Number(pg.dataset.page); renderPages();
+      send('streamlit:setComponentValue', {value: {page: pageOn, nonce: Date.now() + Math.random()}, dataType: 'json'});
+    }
+  });
 
   // ---- chuyển tệp: thẻ bay tới thư mục rồi báo cho app
   // pairs: [[sha, thư mục], ...] — gửi một lần cho cả nhóm (Streamlit chỉ giữ giá trị cuối cùng).

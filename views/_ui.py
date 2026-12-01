@@ -103,6 +103,18 @@ button[kind="primary"], button[data-testid="stBaseButton-primary"] {
 .st-key-acct_box button {border-radius: 12px !important; font-size: 13.5px !important;}
 
 /* Thẻ đăng nhập Google ở trang Hộp thư */
+/* Hỏi đáp: lời dẫn dùng Gemini của Chrome để hỏi cả tài liệu */
+.dp-askg {display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; padding: 12px 14px; border-radius: 16px;
+  background: #fff; border: 1px solid #ECEAF3; box-shadow: 0 4px 14px rgba(66,133,244,.08);}
+.dp-askg .pill {flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px 7px 11px;
+  border-radius: 999px; background: #3C3341; color: #fff; font: 500 14px "Be Vietnam Pro", sans-serif;}
+.dp-askg .spark {width: 15px; height: 15px; background: linear-gradient(135deg, #4285F4, #9B72CB 55%, #D96570);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);}
+.dp-askg .tx {flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; color: #4A4E69; line-height: 1.5;}
+.dp-askg a {color: #4285F4; text-decoration: none; white-space: nowrap;}
+/* Hỏi đáp: ảnh trang + khung đọc luôn trong tầm nhìn khi cuộn trang */
+[data-testid="stColumn"]:has(.st-key-qa_left) {align-self: stretch;}
+.st-key-qa_left {position: sticky; top: 3.75rem; z-index: 2;}
 .st-key-google_card {align-items: center; text-align: center; padding: 26px 18px !important;}
 .nh-login {display: flex; flex-direction: column; align-items: center; gap: 8px;}
 .nh-login .i {width: 58px; height: 58px; border-radius: 18px; display: grid; place-items: center; font-size: 30px;
@@ -254,7 +266,7 @@ MOTION_JS = """
 <div class="nh-invisible" data-run="__RUN__"></div>
 <script>
 (function () {
-  const V = 'dp-motion-9';
+  const V = 'dp-motion-13';
   if (!window.__dpMotion || window.__dpMotion.v !== V) {
     if (window.__dpMotion && window.__dpMotion.destroy) window.__dpMotion.destroy();
     window.__dpMotion = install(V, __CURSORS__);
@@ -275,7 +287,7 @@ MOTION_JS = """
       '[data-testid="stCustomComponentV1"]', '[data-testid="stCode"]', '[data-testid="stHtml"]'].join(', ');
     const S = {page: null, ptr: {x: innerWidth / 2, y: innerHeight / 3}, lastAct: null, lastRunT: 0,
       collecting: false, full: false, quick: false, act: null, batch: new Set(), hidden: new Set(), frames: new Map(),
-      startT: 0, lastMut: 0, done: false, loop: null, queue: [], running: new Set(), cursors: [], overlay: null, gen: 0};
+      startT: 0, lastMut: 0, deadline: 0, done: false, loop: null, queue: [], running: new Set(), cursors: [], overlay: null, gen: 0};
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const mainEl = () => document.querySelector('[data-testid="stMainBlockContainer"]');
 
@@ -387,6 +399,9 @@ MOTION_JS = """
       const changed = page !== S.page;
       S.page = page;
       if (reduce) return;
+      // Con trỏ chỉ dựng trang khi mới mở trang. Các tương tác sau đó (kéo thanh trượt, bấm nút...) chạy lại
+      // trang nhưng không gọi con trỏ nữa, trừ khi lượt mở trang vẫn đang thu khối.
+      if (!changed && !S.collecting) return;
       if (!S.collecting) {
         S.collecting = true; S.batch = new Set(); S.full = false; S.quick = false; S.act = null; S.startT = now;
       }
@@ -399,9 +414,14 @@ MOTION_JS = """
 
     function check() {
       const now = Date.now();
-      // Chờ Streamlit chạy xong cả trang (tín hiệu onDone), rồi thêm một nhịp yên để các khối kịp vẽ.
+      // Chờ Streamlit chạy xong cả trang, rồi thêm một nhịp yên để các khối kịp vẽ. Tín hiệu onDone mất
+      // khi trang dừng bằng st.stop / st.rerun, nên đọc thêm trạng thái chạy của chính Streamlit; đang lấy
+      // hay quét thư lâu thì cứ chờ (không mang vội vài khối rồi mang lại từ đầu khi phần sau tới).
       const quiet = now - S.lastMut;
-      if (!((S.done && quiet >= 150) || quiet >= 1500 || now - S.startT > 6000)) return;
+      const app = document.querySelector('[data-testid="stApp"]');
+      const state = app && app.getAttribute('data-test-script-state');
+      const idle = state ? state === 'notRunning' : quiet >= 1500;
+      if (!(((S.done || idle) && quiet >= 200) || now - S.startT > 3000)) return;
       clearInterval(S.loop); S.loop = null; S.collecting = false;
       settle();
     }
@@ -464,6 +484,8 @@ MOTION_JS = """
       c.x = x; c.y = y; c.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
       return a.finished.catch(() => {});
     }
+    // Ra hẳn khỏi mép trái, kể cả nhãn tên (nhãn dài hơn con trỏ nhiều).
+    function farOut(c) { const t = c.el.querySelector('span'); return (t ? t.getBoundingClientRect().width : 0) + 60; }
     function offscreen(c) { return c.x < -20 || c.y < -20 || c.x > innerWidth + 20 || c.y > innerHeight + 20; }
     function ripple(x, y, color, size) {
       const r = document.createElement('div');
@@ -480,8 +502,11 @@ MOTION_JS = """
     }
 
     // ---- mang khối từ ngoài màn hình vào
+    // Cả lượt mang gói trong khoảng 1,5 giây: con trỏ mang vài khối đầu, phần còn lại rơi nhanh vào chỗ.
+    const BUDGET = 1500;
     function carry(els, frames) {
       overlay();
+      if (!animating()) S.deadline = Date.now() + BUDGET;
       const byTop = (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top;
       // Vẽ khung trước, rồi mới mang nội dung vào.
       const order = (a, b) => (arriving(b) - arriving(a)) || byTop(a, b);
@@ -490,28 +515,35 @@ MOTION_JS = """
       });
       let k = 0;
       S.cursors.forEach(c => {
-        if (!c.busy && S.queue.length > k) { worker(c, k * 90, S.gen); k++; }
+        if (!c.busy && S.queue.length > k) { worker(c, k * 60, S.gen); k++; }
       });
     }
     async function worker(c, delay, gen) {
       c.busy = true;
       await sleep(delay);
-      while (S.queue.length && gen === S.gen) {
-        const el = S.queue.shift();
-        if (!el.isConnected) { show(el); showFrame(el); continue; }
-        c.holding = el;
-        if (S.frames.has(el)) await drawFrame(c, el, gen);
-        else {
-          const wait = framesReady(el);
-          if (wait) { await wait; if (gen !== S.gen) return; }
-          await carryOne(c, el, gen);
+      for (;;) {
+        while (S.queue.length && gen === S.gen) {
+          if (Date.now() > S.deadline) { rush(); break; }
+          const el = S.queue.shift();
+          if (!el.isConnected) { show(el); showFrame(el); continue; }
+          c.holding = el;
+          if (S.frames.has(el)) await drawFrame(c, el, gen);
+          else {
+            const wait = framesReady(el);
+            if (wait) { await wait; if (gen !== S.gen) return; }
+            await carryOne(c, el, gen);
+          }
+          if (gen !== S.gen) return;
+          c.holding = null;
         }
         if (gen !== S.gen) return;
-        c.holding = null;
+        await move(c, c.x < innerWidth / 2 ? -farOut(c) : innerWidth + 90, c.y + 50, 260, 'cubic-bezier(.5,0,.75,0)');
+        if (gen !== S.gen) return;
+        // Có khối mới xếp hàng trong lúc đang bay ra (trang vừa chạy lại): quay vào mang tiếp, không bỏ
+        // mặc cho vài con trỏ còn lại mang cả trang.
+        if (!S.queue.length) break;
       }
-      if (gen !== S.gen) return;
-      await move(c, c.x < innerWidth / 2 ? -90 : innerWidth + 90, c.y + 50, 360, 'cubic-bezier(.5,0,.75,0)');
-      if (gen === S.gen) c.busy = false;
+      c.busy = false;
     }
     async function carryOne(c, el, gen) {
       const W = innerWidth, H = innerHeight;
@@ -524,10 +556,10 @@ MOTION_JS = """
       else dx = W - r.left + 60;
       // Ra ngoài lấy khối (con trỏ đang khuất thì đặt luôn ở chỗ lấy).
       if (offscreen(c)) place(c, gx + dx, gy + dy);
-      else await move(c, gx + dx, gy + dy, 300, 'cubic-bezier(.55,0,.8,.2)');
+      else await move(c, gx + dx, gy + dy, 200, 'cubic-bezier(.55,0,.8,.2)');
       if (gen !== S.gen) return;
       const rot = (dx > 0 ? 1 : -1) * (2 + Math.random() * 4);
-      const D = 520, ease = 'cubic-bezier(.22,.8,.25,1)';
+      const D = 400, ease = 'cubic-bezier(.22,.8,.25,1)';
       const a = el.animate([{transform: 'translate(' + dx + 'px,' + dy + 'px) rotate(' + rot + 'deg)'},
         {transform: 'translate(0,0) rotate(0deg)'}], {duration: D, easing: ease});
       S.running.add(a);
@@ -540,7 +572,7 @@ MOTION_JS = """
       ripple(gx, gy, c.color);
       c.el.firstChild.animate([{transform: 'scale(.78)'}, {transform: 'scale(1)'}], {duration: 180, easing: 'ease-out'});
       el.animate([{transform: 'translateY(-5px)'}, {transform: 'translateY(0)'}], {duration: 200, easing: 'cubic-bezier(.3,1.6,.5,1)'});
-      await sleep(120);
+      await sleep(50);
     }
 
     // Con trỏ vẽ viền khung: chạy dọc theo viền, nét vẽ hiện ra theo sau.
@@ -566,10 +598,10 @@ MOTION_JS = """
       const at = d => { const q = path.getPointAtLength(d); return [r.left - 1 + q.x, r.top - 1 + q.y]; };
       const [sx, sy] = at(0);
       if (offscreen(c)) place(c, sx < innerWidth / 2 ? -60 : innerWidth + 60, sy - 60);
-      await move(c, sx, sy, 340, 'cubic-bezier(.3,.7,.3,1)');
+      await move(c, sx, sy, 240, 'cubic-bezier(.3,.7,.3,1)');
       if (gen !== S.gen) { svg.remove(); return; }
       c.el.firstChild.animate([{transform: 'scale(1)'}, {transform: 'scale(.8)'}], {duration: 120, fill: 'forwards'});
-      const D = Math.min(1100, 420 + len * .15), t0 = performance.now();
+      const D = Math.min(650, 300 + len * .08), t0 = performance.now();
       for (;;) {
         const k = Math.min(1, (performance.now() - t0) / D);
         const e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
@@ -585,6 +617,15 @@ MOTION_JS = """
       showFrame(f);
       svg.animate([{opacity: 1}, {opacity: 0}], {duration: 380, fill: 'forwards'})
         .finished.then(() => svg.remove(), () => svg.remove());
+    }
+
+    // Hết hạn mức: khung còn lại hiện luôn, khối còn lại rơi nhanh vào chỗ cùng lúc.
+    function rush() {
+      const rest = S.queue.splice(0);
+      rest.filter(el => S.frames.has(el)).forEach(showFrame);
+      Array.from(S.frames.keys()).forEach(f => { if (!S.cursors.some(c => c.holding === f)) showFrame(f); });
+      const live = rest.filter(el => el.isConnected && !S.frames.has(el));
+      if (live.length) drop(live);
     }
 
     // ---- đổi tác vụ gấp: khối rơi nhanh ra từ vị trí con trỏ chuột
@@ -612,7 +653,7 @@ MOTION_JS = """
       S.cursors.forEach(c => {
         if (c.holding) { rest.push(c.holding); c.holding = null; }
         c.busy = false;
-        place(c, -200, -200);
+        place(c, -farOut(c) - 200, -200);
       });
       S.running.forEach(a => a.finish());
       S.running.clear();

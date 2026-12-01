@@ -71,7 +71,8 @@ def test_schedule_settings_and_confirmations_are_kept(tmp_path, monkeypatch):
     _as(monkeypatch, ws)
     at = AppTest.from_file(str(ROOT / "views" / "scheduler.py"), default_timeout=60).run()
     assert not at.exception, at.exception
-    assert at.slider[0].value == 14 and at.selectbox[0].value == 90 and at.radio[0].value == "EDF"
+    assert not at.slider  # không còn chọn số ngày / khung giờ: sửa thẳng trên lịch
+    assert at.number_input[0].value == 3.0 and at.selectbox[0].value == 90 and at.radio[0].value == "EDF"
 
     # Tích "Xác nhận" trong bảng nhiệm vụ → ghi vào CSDL của tài khoản
     at.session_state["task_editor"] = {"edited_rows": {0: {"Xác nhận": True}}, "added_rows": [], "deleted_rows": []}
@@ -79,3 +80,24 @@ def test_schedule_settings_and_confirmations_are_kept(tmp_path, monkeypatch):
     assert not at.exception, at.exception
     assert Repository(ws.db_path).get_task("t-1")["status"] == "confirmed"
     assert "sched" in at.session_state  # đã từng xếp: mở lại tự xếp theo cài đặt đã lưu
+
+
+def test_edited_calendar_is_kept_until_rescheduled(tmp_path, monkeypatch):
+    ws = workspace.for_user("sv@gmail.com", base=tmp_path)
+    Repository(ws.db_path).create_task({
+        "id": "t-1", "title": "Đồ án CSDL", "course": "CSDL", "deadline": "2026-12-20T23:59:00",
+        "estimated_hours": 3.0, "priority": "medium", "confidence": 0.9, "status": "confirmed",
+        "created_at": "2026-11-25T08:00:00+00:00"})
+    ws.write_state("plan", {"blocks": [{"task_id": "t-1", "start": "2026-12-02T20:00", "end": "2026-12-02T23:00"}],
+                            "events": [{"title": "Đi làm thêm", "start": "2026-12-03T18:00", "end": "2026-12-03T21:00"}]})
+    _as(monkeypatch, ws)
+    at = AppTest.from_file(str(ROOT / "views" / "scheduler.py"), default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert any("lịch bạn đã sửa" in c.value for c in at.caption)
+    assert "sched" not in at.session_state  # dùng lịch đã sửa, không xếp lại
+
+    at.button(key="run").click().run()  # Xếp lại tự động: bỏ ô đã sửa, giữ việc riêng
+    assert not at.exception, at.exception
+    plan = ws.read_state("plan")
+    assert "blocks" not in plan and plan["events"][0]["title"] == "Đi làm thêm"
+    assert "sched" in at.session_state

@@ -7,7 +7,7 @@ Luồng chính:
     raw_bytes → email.message_from_bytes(policy=default)
               → trích header (Message-ID, From, Subject, Date, Reply-To, Authentication-Results)
               → walk parts → body_text (plain ưu tiên, html fallback)
-              → html_links (nếu có HTML)
+              → html_links (luôn đọc nếu có phần HTML, kể cả khi đã có plain)
               → raw_attachments (tên + bytes)
               → ParsedEmail
 """
@@ -27,7 +27,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import NamedTuple
 
-from .models import ParsedEmail
+from .models import ParsedEmail, Reason
 from .urls import extract_html_links, extract_urls
 
 logger = logging.getLogger(__name__)
@@ -171,6 +171,11 @@ def _parse_date(msg: EmailMessage) -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _slug_for_dir(message_id: str) -> str:
+    """Tên thư mục lưu tệp = hash của Message-ID (plan A4), không bao giờ là '..' hay '.'."""
+    return hashlib.sha256(message_id.encode("utf-8", errors="replace")).hexdigest()[:16]
+
+
 def _parse_message_id(msg: EmailMessage) -> str:
     """Lấy Message-ID, slug hoá để dùng làm tên thư mục an toàn.
 
@@ -227,9 +232,13 @@ def save_attachment(
     sha = _sha256_bytes(content)
     safe_name = f"{sha[:16]}_{clean_name}"
 
-    dest_dir = Path(attachments_dir) / email_slug
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    root = Path(attachments_dir)
+    dest_dir = root / email_slug
     dest_path = dest_dir / safe_name
+    # Chống path traversal (plan A4): đường dẫn cuối phải nằm trong thư mục đích.
+    if not dest_path.resolve().is_relative_to(root.resolve()):
+        raise ValueError(f"Đường dẫn lưu tệp nằm ngoài thư mục đích: {dest_path}")
+    dest_dir.mkdir(parents=True, exist_ok=True)
     dest_path.write_bytes(content)
 
     # Đường dẫn tương đối (relative to repo root)
@@ -322,7 +331,9 @@ def parse_eml(
                 }
             )
             if save_attachments and not oversized and payload:
-                sa = save_attachment(fname_raw, payload, message_id, attachments_dir)
+                sa = save_attachment(
+                    fname_raw, payload, _slug_for_dir(message_id), attachments_dir
+                )
                 saved.append(
                     SavedAttachment(
                         filename=sa.filename,
@@ -340,20 +351,31 @@ def parse_eml(
         elif content_type == "text/html":
             body_html.append(_decode_part(part))  # type: ignore[arg-type]
 
-    # --- Chọn body ---
+    # --- Chọn body: ưu tiên plain để đọc, nhưng LUÔN quét cả liên kết trong HTML (A1) ---
+    combined_html = "\n".join(body_html)
+    html_links: list[tuple[str, str]] = (
+        extract_html_links(combined_html) if combined_html else []
+    )
+    html_text = _strip_html(combined_html).strip() if combined_html else ""
     if body_plain:
         body_text = "\n".join(body_plain).strip()
-        html_links: list[tuple[str, str]] = []
     elif body_html:
-        combined_html = "\n".join(body_html)
-        body_text = _strip_html(combined_html).strip()
-        html_links = extract_html_links(combined_html)
+        body_text = html_text
     else:
         body_text = ""
-        html_links = []
 
-    # --- Trích URL ---
-    urls = extract_urls(body_text, html_links)
+    # --- Trích URL: từ plain, từ chữ hiển thị của HTML và từ href/action ---
+    scan_text = body_text if not html_text else f"{body_text}\n{html_text}"
+    urls = extract_urls(scan_text, html_links)
+
+    # --- Email rỗng/hỏng không được ra SAFE (A5, fail-closed) ---
+    warnings: list[Reason] = []
+    has_from = bool(str(msg.get("From", "") or "").strip())
+    has_subject = bool(str(msg.get("Subject", "") or "").strip())
+    if (not has_from and not has_subject) or (
+        not body_text and not raw_attachments_meta and not has_subject
+    ):
+        warnings.append(_UNREADABLE)
 
     parsed = ParsedEmail(
         message_id=message_id,
@@ -366,8 +388,15 @@ def parse_eml(
         reply_to=reply_to,
         auth_results=auth_results,
         raw_attachments=raw_attachments_meta,
+        warnings=warnings,
     )
     return parsed, saved
+
+
+_UNREADABLE = Reason(
+    "UNREADABLE_EMAIL",
+    "Không đọc được nội dung email (thiếu người gửi/tiêu đề/nội dung) — cần kiểm tra thủ công.",
+)
 
 
 def _empty_parsed_email() -> ParsedEmail:
@@ -383,4 +412,5 @@ def _empty_parsed_email() -> ParsedEmail:
         reply_to=None,
         auth_results=None,
         raw_attachments=[],
+        warnings=[_UNREADABLE],
     )
