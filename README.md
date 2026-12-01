@@ -2,20 +2,24 @@
 
 # DP — Daily Planner: trợ lý AI học tập và lịch trình
 
-Bài tập lớn môn Trí tuệ nhân tạo (Application Track). Hệ thống gom email, đề bài và giáo trình
+Bài tập lớn môn Trí tuệ nhân tạo (Free Track — đề tài tự do, đề cương đã được giảng viên duyệt).
+Bản chạy trên mạng: https://dp-daily-planner.streamlit.app. Hệ thống gom email, đề bài và giáo trình
 thành lịch học có nhắc nhở, kèm hỏi đáp có trích dẫn trang. AI chỉ đề xuất, người dùng xác nhận.
 
-**Thử nhanh trong 1 phút** (không cần khóa API):
+**Thử nhanh** (không cần khóa API). App không còn dữ liệu mẫu: mọi thứ bạn thấy là dữ liệu của bạn.
 
 1. `streamlit run app.py` → trang **Hôm nay** mở với màn dựng trang bằng 4 con trỏ (mỗi con trỏ là
    một module).
-2. **Hộp thư** → **Đăng nhập bằng Google** (chỉ đọc thư; bật một lần theo `docs/dang-nhap-google.md`), hoặc mở "Cách khác" → **✨ Email mẫu**: 3 email bài tập qua cổng, 1 email lừa đảo bị chặn.
+2. **Hộp thư** → **Đăng nhập bằng Google** (chỉ đọc thư; bật một lần theo `docs/dang-nhap-google.md`).
+   Không muốn dùng Gmail thật: mở "Cách khác" → **File .eml**, tải các email tự soạn trong `data/demo/`
+   (sinh lại bằng `python -m scripts.make_demo_emails`): email bài tập qua cổng, email lừa đảo bị chặn.
    Chọn từng email bài tập → **Duyệt & chuyển tiếp**. Email thứ tư kèm lịch nộp bằng Excel và yêu cầu
    bằng Word: mỗi dòng có hạn trong bảng thành một nhiệm vụ.
 3. **Trích xuất bài tập** → **Bắt đầu trích xuất**: ra nhiệm vụ có hạn nộp, tiêu chí chấm lấy từ đề
    PDF đính kèm, và đề xuất dời hạn từ email thứ hai. Chấp nhận, rồi **Xác nhận vào lịch**.
-4. **Lập lịch & nhắc nhở** → **Xếp lịch**: dòng thời gian từng ngày, đánh dấu khối đã học, đồng hồ
-   tập trung, tải file `.ics`.
+4. **Lập lịch & nhắc nhở**: tải thời khoá biểu (ảnh, PDF hoặc CSV), bấm **Xếp lịch tự động**. Lịch
+   tuần sửa trực tiếp: kéo khối học hoặc buổi lên lớp sang ô khác, kéo mép dưới đổi độ dài, bấm ô trống
+   thêm khối học hoặc việc riêng. Đánh dấu khối đã học, đồng hồ tập trung, tải file `.ics`.
 5. **Hỏi đáp tài liệu**: đề bài từ email đã có sẵn để đọc và hỏi (cần khóa Gemini để hỏi).
 
 Tính năng nổi bật:
@@ -68,7 +72,7 @@ Không cần Telegram vẫn có thể tải file `.ics` và nhập vào Google C
 
 ## Module A: đọc PDF và hỏi đáp có trích dẫn
 
-Trang QA nằm trong app chung. Chạy `streamlit run app.py`, mở **Hỏi đáp tài liệu**, tải PDF/TXT/MD lên rồi đọc trong viewer. Bôi đen đoạn để hỏi theo ngữ cảnh; cũng có chế độ hỏi toàn tài liệu. Để gọi AI, nhập API key trực tiếp trong giao diện. PDF.js 6.4.299 được vendored trong repo, không cần CDN.
+Trang QA nằm trong app chung. Chạy `streamlit run app.py`, mở **Hỏi đáp tài liệu**, chọn tệp đã qua cổng quét của Hộp thư (trang Hỏi đáp không nhận tải tệp thẳng) rồi đọc trong viewer. Bôi đen đoạn để hỏi theo ngữ cảnh; cũng có chế độ hỏi toàn tài liệu. Để gọi AI, nhập API key trực tiếp trong giao diện. PDF.js 6.4.299 được vendored trong repo, không cần CDN.
 
 Giới hạn hiện tại: upload tối đa 50 MB/1000 trang; PDF.js viewer chuyển tối đa 30 MB; OCR và hỏi theo ảnh/crop chưa có. PDF được parse trong process riêng với timeout 60 giây. Hãy chạy [manual QA checklist](docs/module-a/manual-qa-checklist.md) trên trình duyệt thật; tình trạng hiện tại ở [Module A status](docs/module-a/status.md).
 
