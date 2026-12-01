@@ -45,10 +45,6 @@ class Workspace:
     def timetable_path(self) -> Path:
         return self.root / "thoi_khoa_bieu.csv"
 
-    @property
-    def reminders_path(self) -> Path:
-        return self.root / "reminders.json"
-
     def ensure(self) -> Workspace:
         self.root.mkdir(parents=True, exist_ok=True)
         return self

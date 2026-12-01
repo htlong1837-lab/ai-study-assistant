@@ -35,7 +35,7 @@ python -m scripts.make_demo_emails
 | 8 | Nam | Hỏi đáp | Hỏi câu không có trong đề ("Thầy cho điểm cộng không?") | Từ chối trả lời | Benchmark Gemini thật: từ chối đúng 6/6 |
 | 9 | Long | Lập lịch | Thấy nhiệm vụ của B đã tích; tải `data/sample/thoi_khoa_bieu.csv`; chọn "So sánh cả hai", bấm "Xếp lịch tự động" | Lịch tuần quanh giờ lên lớp; mục "So sánh hai cách xếp" có bảng EDF / CP-SAT | Thí nghiệm 3 kịch bản × 10 seed |
 | 9b | Long | Lập lịch | Kéo một khối học sang ngày khác; kéo một buổi lên lớp sang buổi chiều; bấm vào buổi học → "Nghỉ buổi này" | Lịch lưu ngay; buổi đã dời có chữ "đã dời"; tuần sau vẫn theo thời khoá biểu | AI đề xuất, người dùng sửa thẳng trên lịch |
-| 10 | Long | Lập lịch | Tải file `.ics` | File lịch nhập được vào Google Calendar | Nhắc nhở qua `.ics`/Telegram |
+| 10 | Long | Lập lịch | Tải file `.ics` | File lịch nhập được vào Google Calendar | Nhắc nhở qua file `.ics`: điện thoại tự báo, app không cần chạy nền |
 | 11 | Long | — | Kết | — | Hạn chế: dữ liệu đánh giá B, D chưa phải email thật; hướng phát triển |
 
 ## Nếu có sự cố

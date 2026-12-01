@@ -50,7 +50,7 @@ Mỗi mục đã có sẵn tư liệu để làm nhanh.*
   rồi phải đính chính khi Nam đẩy code; con số trong báo cáo phải đối chiếu lại).
 - `docs/report/C-lap-lich.md`: 3 chỗ *[Cần kiểm chứng]* (nguồn EDF, nhận định PuLP chậm hơn, trang giá
   Motion).
-- Thử thật: bot Telegram ("Gửi tin thử") và nhập file `.ics` vào Google Calendar.
+- Thử thật: nhập file `.ics` vào Google Calendar và lịch điện thoại (Telegram đã bỏ ngày 01/12).
 
 ## Duy (B)
 

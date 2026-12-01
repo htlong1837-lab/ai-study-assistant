@@ -34,7 +34,7 @@ của chính họ. Chưa đăng nhập thì dùng thử ở chế độ khách, 
 3. **B — Trích xuất bài tập:** từ email và đề bài, trích tên việc, hạn nộp, yêu cầu → đề xuất
    nhiệm vụ.
 4. **Người dùng xác nhận** từng đề xuất.
-5. **C — Lập lịch & nhắc nhở:** xếp khối tự học quanh thời khoá biểu, nhắc qua Telegram hoặc `.ics`.
+5. **C — Lập lịch & nhắc nhở:** xếp khối tự học quanh thời khoá biểu, nhắc qua file `.ics` nhập vào lịch điện thoại.
 
 **Người dùng thấy gì ở từng trang** (ảnh chụp màn hình chèn khi xuất bản PDF):
 
@@ -43,7 +43,7 @@ của chính họ. Chưa đăng nhập thì dùng thử ở chế độ khách, 
 | Hôm nay | Dòng thời gian trong ngày (giờ lên lớp, khối học, việc riêng), hạn nộp đếm ngược, tiến độ tuần, thêm nhanh việc bằng một câu tiếng Việt |
 | Hộp thư (D) | Đăng nhập Google để đọc Gmail (chỉ đọc), hoặc tải `.eml`. Mỗi thư có nhãn, tóm tắt, trạng thái an toàn; bấm vào thư bị chặn hoặc chờ duyệt thì thấy lý do (người gửi, đường dẫn, tệp, bộ phân loại). Tệp đính kèm an toàn được kéo thả vào thư mục Bài tập, Lịch thi, Thời khoá biểu hoặc Tài liệu học |
 | Trích xuất bài tập (B) | Từ thư và tệp trong thư mục Bài tập, đề xuất nhiệm vụ: tên, môn, hạn nộp, tiêu chí chấm, kèm câu trích nguồn; cảnh báo khi email và đề bài lệch hạn |
-| Lập lịch & nhắc nhở (C) | Bảng nhiệm vụ để tích xác nhận; tải thời khoá biểu bằng ảnh, PDF hoặc CSV (Gemini đọc ảnh); xếp lịch tự động bằng EDF hoặc CP-SAT; **lịch tuần sửa trực tiếp**: kéo khối học và từng buổi lên lớp, kéo mép đổi độ dài, thêm việc riêng, cho nghỉ một buổi; nhắc qua `.ics` hoặc Telegram |
+| Lập lịch & nhắc nhở (C) | Bảng nhiệm vụ để tích xác nhận; tải thời khoá biểu bằng ảnh, PDF hoặc CSV (Gemini đọc ảnh); xếp lịch tự động bằng EDF hoặc CP-SAT; **lịch tuần sửa trực tiếp**: kéo khối học và từng buổi lên lớp, kéo mép đổi độ dài, thêm việc riêng, cho nghỉ một buổi; tải `.ics` để điện thoại nhắc |
 | Hỏi đáp tài liệu (A) | Trình đọc PDF kiểu Google Drive; hỏi cả tài liệu hoặc bôi đen một đoạn để hỏi; câu trả lời có trích dẫn trang đã kiểm chứng |
 
 ## 2. Kiến trúc và thiết kế
@@ -72,7 +72,7 @@ flowchart LR
     B --> U2{{Người dùng xác nhận nhiệm vụ}}
     U2 --> C[C · Lập lịch<br>EDF / CP-SAT]
     C --> U3{{Người dùng sửa thẳng trên lịch tuần}}
-    U3 --> N[Nhắc nhở .ics / Telegram<br>trang Hôm nay]
+    U3 --> N[Nhắc nhở qua .ics<br>trang Hôm nay]
 ```
 
 Ba ô hình lục giác là ba điểm người dùng quyết định; AI chỉ đề xuất (nguyên tắc 1, mục 2.3).
@@ -222,7 +222,8 @@ còn phải làm và ghi tiếp vào đây):
 
 **Hướng phát triển**
 - Thu thập bộ email thật có đồng ý để đánh giá B và D; thử thêm bộ phishing công khai cho D.
-- Đồng bộ hai chiều với Google Calendar; đọc Outlook qua Microsoft Graph.
+- Đồng bộ hai chiều với Google Calendar; nhắc qua Telegram hoặc Zalo theo từng tài khoản (bản đầu có
+  Telegram nhưng đã bỏ vì dùng chung một bot và cần tác vụ chạy nền); đọc Outlook qua Microsoft Graph.
 - Tự dựng RAG hoặc mô hình chạy cục bộ để giảm phụ thuộc API; fine-tune PhoBERT cho trích xuất.
 - Xếp thêm nhiệm vụ mới vào lịch đã sửa tay mà không xoá các khối người dùng đã kéo; xếp lại theo tiến
   độ thật (khối bị bỏ lỡ).

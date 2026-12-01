@@ -104,10 +104,10 @@ phụ thuộc, không dựa trên tốc độ.
 
 - Vào: `Task` từ module B, chỉ những task có trạng thái `confirmed`.
 - Ra: `StudyBlock` và `Reminder` (hợp đồng chung trong `core/contracts.py`).
-- Nhắc nhở trước mỗi khối học (mặc định 30 phút) và trước hạn nộp (mặc định 24 giờ):
-  - Xuất file iCalendar `.ics` để nhập vào Google Calendar hoặc lịch điện thoại.
-  - Gửi qua Telegram Bot API, mỗi nhắc nhở đúng một lần (`python -m modules.scheduler.notify`
-    chạy định kỳ).
+- Nhắc nhở trước mỗi khối học (mặc định 30 phút) và trước hạn nộp (mặc định 24 giờ): xuất file
+  iCalendar `.ics` (mỗi khối học và mỗi hạn nộp là một sự kiện có báo trước) để nhập vào Google Calendar
+  hoặc lịch điện thoại. Bản đầu có gửi qua Telegram, nhưng đã bỏ (01/12): cả app dùng chung một bot
+  nên không hợp với nhiều người dùng, và Streamlit Cloud không chạy được tác vụ gửi định kỳ.
 - Giao diện: bảng xác nhận nhiệm vụ; tải thời khoá biểu bằng ảnh, PDF (Gemini đọc, người dùng sửa
   trước khi lưu) hoặc CSV; lịch thi duyệt từ Hộp thư; bảng chỉ số hai thuật toán (mục "So sánh hai cách
   xếp"); **lịch tuần sửa trực tiếp**.
@@ -190,10 +190,12 @@ Cả hai thuật toán chạy trên đúng cùng dữ liệu; chỉ số tính b
   hay "gọn" đến mức nào.
 - **Số giờ ước tính** lấy từ module B. Ước tính sai thì lịch sai, hệ thống chưa tự điều chỉnh
   theo tiến độ thật.
-- **Nhắc nhở Telegram** chạy theo lệnh định kỳ, chưa có tiến trình nền. Chưa thử với bot thật và
-  chưa thử nhập file `.ics` vào Google Calendar (tiêu chí SC-005 chưa kiểm chứng).
+- **Nhắc nhở chỉ qua file `.ics`:** lịch sửa sau khi nhập phải tải và nhập lại. Chưa thử nhập file
+  `.ics` vào Google Calendar (tiêu chí SC-005 chưa kiểm chứng).
 
 **Hướng phát triển:**
+- Đồng bộ thẳng với Google Calendar thay cho tải `.ics`; nhắc qua Telegram hoặc Zalo theo từng tài
+  khoản, với tác vụ gửi chạy định kỳ bên ngoài (ví dụ GitHub Actions).
 - Xếp lại lịch khi sinh viên đánh dấu xong hoặc bỏ lỡ một khối.
 - Cho người dùng chọn kiểu lịch "đều" hay "gọn" (thay trọng số), và chế độ tối đa số việc kịp hạn.
 - Dùng giới hạn thời gian tất định (`max_deterministic_time`) để kết quả tái lập được hoàn toàn.

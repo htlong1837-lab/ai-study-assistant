@@ -89,7 +89,7 @@ nhiệm vụ, chọn việc cần xếp. Mọi trích xuất phải kèm câu tr
 nhiệm vụ đã kiểm chứng và lịch tự học có nhắc nhở.
 
 **Trong phạm vi (5 tuần):** nhập file `.eml`; phân loại và quét an toàn; trích nhiệm vụ từ email và PDF;
-hỏi đáp tài liệu có trích dẫn; xếp lịch EDF/CP-SAT; nhắc qua Telegram và file `.ics`; giao diện
+hỏi đáp tài liệu có trích dẫn; xếp lịch EDF/CP-SAT; nhắc qua file `.ics` (nhập vào lịch điện thoại); giao diện
 Streamlit.
 
 **Ngoài phạm vi:** kết nối trực tiếp Gmail/Outlook; đồng bộ hai chiều Google Calendar; OCR PDF scan;
