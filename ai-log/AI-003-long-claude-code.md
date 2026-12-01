@@ -9,11 +9,11 @@
 | Mục đích | Review và merge PR của nhóm; nối các module; làm lại giao diện cho người dùng phổ thông; đăng nhập Google, Gmail, Drive; đưa app lên Streamlit Cloud; lịch tuần sửa trực tiếp; đối chiếu đề |
 | Prompt đầy đủ | Mục "Prompt nguyên văn" bên dưới (đủ 133 lượt, theo thứ tự; lượt 105 là log máy chủ dán vào, chỉ giữ đoạn đầu) |
 | Phản hồi đầy đủ | File xuất gốc của phiên (đính kèm khi nộp SP3, không đưa lên repo). Bên dưới chỉ tóm tắt theo giai đoạn, kèm commit để đối chiếu |
-| Nhận xét, đánh giá | *[Long tự viết]* |
-| Nội dung được sử dụng | *[Long tự viết — gợi ý: các commit liệt kê ở bảng giai đoạn]* |
-| Nội dung chỉnh sửa hoặc loại bỏ | *[Long tự viết — gợi ý: các lần Long bắt AI làm lại ở mục "Những lần phải làm lại"]* |
-| Cách kiểm chứng | *[Long tự viết — gợi ý: pytest toàn repo, chạy app ở máy và trên Cloud, đọc lại PR trước khi merge]* |
-| Kết quả áp dụng | Ứng dụng DP trên https://dp-daily-planner.streamlit.app; repo `main` tới commit `fd19748` |
+| Nhận xét, đánh giá | Chưa đọc tốt lắm, tóm tắt sai nhiều, đọc sai, phải tự đọc lại và điều hướng plan theo cách phù hợp nhất với khả năng của nhóm để hoàn thiện dự án |
+| Nội dung được sử dụng | **Điều phối nhóm:** giữ các bảng review PR và file góp ý gửi từng người (09–15/11); các lần AI sửa lỗi nhỏ rồi merge PR #3–#7, #11–#16; CI chạy cho mọi module (`5fd7da0`).<br>**Nối module:** giữ đường nối B → C (`25df36e`), trang Lập lịch đọc nhiệm vụ B đã lưu.<br>**Giao diện cho người dùng phổ thông:** giữ việc bỏ tên người phụ trách, mã module và mô tả kỹ thuật khỏi app; thanh bên phẳng; tên DP và logo (`7fc0314`).<br>**Đăng nhập và dữ liệu riêng:** giữ đăng nhập Google + Gmail chỉ đọc (`7359a51`), mỗi tài khoản có dữ liệu riêng và sao lưu Google Drive (`0223974`, `4833492`). IMAP giữ lại ở mục "Cách khác".<br>**Đưa lên Streamlit Cloud:** giữ cách sửa giờ Việt Nam qua `core.clock` (`1a6fced`) và cách nạp code mới không làm treo app (`36d2c74`).<br>**Gemini:** giữ đọc thời khoá biểu từ ảnh/PDF (`6825266`), chỗ lưu khóa Gemini (`600233a`), tự đổi model khi model bị ngừng hoặc quá tải (`e425f07`, `59f1426`).<br>**Hộp thư:** giữ bước duyệt từng tệp đính kèm (`8c6eeee`), bảng kéo thả tệp vào thư mục Bài tập / Lịch thi / Thời khoá biểu / Tài liệu (`45ef516`), ô lý do cho thư bị chặn hoặc chờ duyệt (`497ba81`).<br>**Hỏi đáp:** giữ bố cục kiểu Google Drive và thanh trang luôn trong tầm nhìn (`697862a`, `c74dde3`).<br>**Lập lịch:** giữ lịch thi gộp vào trang Lập lịch (`85d7513`), lịch tuần sửa trực tiếp (`f31aa8a`), kéo/dời/cho nghỉ từng buổi lên lớp (`fd19748`).<br>**Hiệu ứng con trỏ:** giữ, nhưng chỉ chạy khi mới mở trang và gói trong khoảng 1,5 giây (`efd02de`, `6fab86e`).<br>**Báo cáo:** giữ việc chuyển sang Free Track, số liệu kiểm thử mới, baseline B, phần kiểm chứng báo cáo C (`c182407`). |
+| Nội dung chỉnh sửa hoặc loại bỏ | **Long bắt AI làm lại trong phiên** (số là lượt prompt):<br>- Giao diện còn tên người phụ trách, mã module, mô tả kỹ thuật (68–70) → bỏ; phải nhắc lại yêu cầu tham khảo Structured.<br>- Hộp thư làm bằng IMAP mật khẩu ứng dụng (71–74) → quá khó với người dùng phổ thông, đổi sang đăng nhập Google.<br>- Giờ trên Cloud lệch 7 tiếng (98–99) → lần sửa đầu đổi múi giờ cả tiến trình làm hỏng Cloud, phải sửa lần hai bằng `core.clock`.<br>- App treo sau khi cập nhật (102–111) → bỏ cơ chế tự nạp lại module gây `KeyError: 'core'`, làm lại cách nạp code mới.<br>- Hiệu ứng con trỏ: khung viền hiện trước khi kéo vào (115), hai con trỏ đầu bị giật (133), trang tải gần 30 giây (134), con trỏ chạy lại mỗi lần kéo thanh trượt (140) → sửa từng lỗi.<br>- Luồng Hộp thư chưa đúng kế hoạch (121) → thêm bước người dùng xếp tệp vào thư mục bằng kéo thả.<br>- Lập lịch không đúng ý tưởng (142) → bỏ các ô Bắt đầu từ, Số ngày, Khung giờ học và biểu đồ tuần Altair, làm lại thành lịch tuần sửa trực tiếp; khối giờ lên lớp vẫn bị khoá (144) → cho kéo từng buổi.<br>**Bỏ hẳn trong phiên:** dữ liệu mẫu (30/11, đã có dữ liệu thật); nhắc nhở Telegram (01/12, dùng chung một bot, Cloud không chạy được tác vụ định kỳ, chưa từng thử bot thật), chỉ giữ `.ics`; trang chủ có sơ đồ luồng (25/11, thay bằng trang Hôm nay). |
+| Cách kiểm chứng | sau khi thấy câu trả lời của AI, chạy pytest; mở app, thực hành trực tiếp... mọi bước thực nghiệm để kiểm tra xem những gì AI đưa ra có chạy theo đúng lý thuyết ban đầu không. Đăng nhập gmail khác và thử trên máy khác. Thêm vào đó, cân nhắc điều kiện thực tế, nhu cầu người dùng xem nó đã đáp ứng đủ chưa và sửa lại. Đọc PR, chạy test trước khi merge. |
+| Kết quả áp dụng | Ứng dụng DP trên https://dp-daily-planner.streamlit.app; repo nhánh `main` (01/12/2026) |
 
 ## Tóm tắt theo giai đoạn
 
@@ -47,6 +47,8 @@ Ghi lại để Long tự đánh giá; số trong ngoặc là lượt prompt.
 7. **Lập lịch không đúng ý tưởng** (142): AI làm các ô Số ngày, Bắt đầu từ, Khung giờ học; Long cần sửa thẳng
    trên ô lịch → làm lại thành lịch tuần sửa trực tiếp. Sau đó khối giờ lên lớp vẫn bị khoá (144) → cho kéo
    từng buổi.
+
+Ngoài các lần trên, Long tự sửa trực tiếp trong VS Code một số phần phụ (không qua AI).
 
 ## Prompt nguyên văn
 
