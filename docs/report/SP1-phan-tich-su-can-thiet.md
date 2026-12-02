@@ -72,7 +72,7 @@ người dùng xác nhận → lịch tự học** cho sinh viên, miễn phí, 
 
 | Chức năng | Vai trò của AI | Vì sao cần AI (không làm bằng luật đơn thuần) |
 |---|---|---|
-| Phân loại email, phát hiện lừa đảo (D) | TF-IDF + hồi quy logistic; LLM zero-shot để so sánh | Nội dung email đa dạng, luật từ khoá dễ bị qua mặt |
+| Phân loại email, phát hiện lừa đảo (D) | TF-IDF + hồi quy logistic | Nội dung email đa dạng, luật từ khoá dễ bị qua mặt |
 | Trích xuất bài tập (B) | LLM trích có cấu trúc, bắt buộc kèm câu trích trong nguồn | Cách giảng viên viết thông báo rất khác nhau |
 | Hỏi đáp tài liệu (A) | LLM trả lời kèm trích dẫn trang, kiểm chứng trích dẫn | Hiểu câu hỏi tự nhiên trên tài liệu dài |
 | Xếp lịch (C) | Tối ưu ràng buộc (CP-SAT), so với EDF | Nhiều ràng buộc cùng lúc, cần tối ưu chứ không chỉ "hạn gần làm trước" |
@@ -99,7 +99,7 @@ Streamlit.
 
 | Chức năng | Chỉ số | Phương pháp cơ sở để so sánh |
 |---|---|---|
-| D — phân loại email | Macro-F1; Precision/Recall phát hiện lừa đảo | TF-IDF so với LLM zero-shot |
+| D — phân loại email | Macro-F1; Precision/Recall phát hiện lừa đảo | Đánh giá Stratified 5-fold trên bộ mẫu gán nhãn |
 | B — trích xuất | F1 theo trường; độ chính xác hạn nộp | Regex/heuristic |
 | A — hỏi đáp | Tỉ lệ đúng trang, tỉ lệ trích dẫn có thật, tỉ lệ từ chối đúng câu không có đáp án | Chatbot không có tài liệu |
 | C — lập lịch | Giờ thiếu có trọng số, đỉnh tải, số khối, thời gian chạy | EDF |

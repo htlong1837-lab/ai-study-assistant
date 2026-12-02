@@ -37,55 +37,21 @@ weighted avg       0.88      0.86      0.86        44
 
 ---
 
-## 2. LLM Zero-Shot (fake / gemini-2.5-flash)
+## 2. Phân tích & Quyết định
 
-> Macro-F1 chưa được đánh giá bằng LLM thật trong kịch bản này. Thời gian và ví dụ bên dưới chỉ phản ánh provider/model đang cấu hình.
+### Quyết định phương pháp chính
 
-| Chỉ số | Giá trị |
-|---|---|
-| Số mẫu đo | 3 |
-| Thời gian inference TB | 26.8 ms/mẫu |
-
-#### Kết quả mẫu (fake LLM — không phản ánh chất lượng thực):
-
-| Mẫu | Nhãn dự đoán | Confidence |
-|---|---|---|
-| 1 | other | 0.00 |
-| 2 | other | 0.00 |
-| 3 | other | 0.00 |
-
----
-
-## 3. Phân tích & Quyết định
-
-### So sánh tổng quan
-
-| | Baseline TF-IDF+LR | LLM Zero-shot |
-|---|---|---|
-| Macro-F1 | 0.8602 ± 0.1350 | Chưa đánh giá CV (cần quota) |
-| Inference | 1.79 ms/mẫu | 26.8 ms/mẫu theo provider cấu hình |
-| Phụ thuộc mạng | ❌ Không | ✅ Có (hoặc fake) |
-| Chi phí | Miễn phí | Tốn API quota |
-| Chạy offline | ✅ Hoàn toàn | ✅ Với `LLM_PROVIDER=fake` |
-
-### Quyết định phương pháp production
-
-**Chọn: Baseline TF-IDF+LR** làm phương pháp mặc định vì:
+**Chọn: Baseline TF-IDF+LR** làm phương pháp phân loại chính vì:
 
 1. **Chạy offline hoàn toàn** — đảm bảo Constitution V (demo không phụ thuộc mạng).
-2. **Thời gian baseline đo được:** 1.786 ms/mẫu trên lần chạy này; không suy rộng thành tỷ lệ so sánh với API LLM.
+2. **Thời gian baseline đo được:** 1.786 ms/mẫu trên lần chạy này.
 3. **Miễn phí** — không tốn API quota.
 4. **Macro-F1 ≥ 0.86** trên dataset tổng hợp.
-
-**LLM Zero-shot** được dùng làm:
-- Fallback khi Baseline confidence < 0.6 (ensemble, WP-03).
-- Phân loại trường hợp đặc biệt mà TF-IDF không đủ tín hiệu.
 
 ### Hạn chế & Hướng cải thiện
 
 - Dataset hiện tại (44 mẫu) còn nhỏ — cần ≥ 300 mẫu để F1 có ý nghĩa thống kê (plan § A11).
 - TF-IDF yếu với email viết tắt / không dấu — xem xét thêm bước chuẩn hoá.
-- LLM cần đánh giá CV đầy đủ khi có quota (chạy `compare.py --with-llm`).
 
 ---
 
