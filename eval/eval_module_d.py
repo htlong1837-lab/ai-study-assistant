@@ -1,14 +1,11 @@
 """Đánh giá offline có thể tái lập cho Module D.
 
 Chạy từ gốc repo: python eval/eval_module_d.py
-LLM dùng cấu hình core.llm_client; nếu là fake, kết quả được gắn rõ là kiểm tra
-đường đi/fallback và không được diễn giải là chất lượng của một LLM thật.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import sys
 from datetime import date
 from pathlib import Path
@@ -21,10 +18,7 @@ from sklearn.model_selection import StratifiedKFold  # noqa: E402
 
 from core.contracts import SafetyStatus  # noqa: E402
 from modules.email_security.attachment_scanner import scan_attachment  # noqa: E402
-from modules.email_security.classifier import (  # noqa: E402
-    BaselineClassifier,
-    LLMZeroShotClassifier,
-)
+from modules.email_security.classifier import BaselineClassifier  # noqa: E402
 from modules.email_security.url_scanner import scan_url  # noqa: E402
 
 
@@ -136,13 +130,6 @@ def _baseline_oof(texts: list[str], labels: list[str]) -> tuple[float, list[str]
     return f1_score(truth, preds, average="macro", zero_division=0), preds
 
 
-def _macro_f1_llm(texts: list[str], labels: list[str]) -> tuple[float, str]:
-    provider = os.getenv("LLM_PROVIDER", "gemini").lower()
-    model = LLMZeroShotClassifier()
-    preds = [model.predict(text)[0].value for text in texts]
-    return f1_score(labels, preds, average="macro", zero_division=0), provider
-
-
 def _pr(actual: list[bool], predicted: list[bool]) -> tuple[float, float]:
     return (
         precision_score(actual, predicted, zero_division=0),
@@ -167,7 +154,6 @@ def main() -> None:
         encoding="utf-8",
     )
     baseline, baseline_predictions = _baseline_oof(texts, labels)
-    llm_f1, provider = _macro_f1_llm(texts, labels)
     phishing_truth = [label == "phishing" for label in labels]
     phishing_pred = [label == "phishing" for label in baseline_predictions]
     phishing_pr = _pr(phishing_truth, phishing_pred)
@@ -200,11 +186,6 @@ def main() -> None:
         ],
     )
 
-    provider_note = (
-        "Kết quả zero-shot theo provider cấu hình; fake không đại diện LLM thật."
-        if provider == "fake"
-        else f"Provider: {provider}."
-    )
     report = f"""# Báo cáo Module D — Email và Bảo mật
 
 ## Kiến trúc và cổng an toàn
@@ -213,11 +194,11 @@ def main() -> None:
 
 ## Trích xuất và ẩn danh
 
-Parser dùng thư viện `email` của Python, ưu tiên `text/plain`, trích link HTML và lưu tệp với tên đã làm sạch cùng SHA-256. Trước khi gửi nội dung email cho bộ phân loại zero-shot hoặc summarizer, `redact_pii` che email, số điện thoại Việt Nam và MSSV. Summary chỉ chạy cho email học tập `SAFE` và giới hạn 150 ký tự; lỗi LLM dùng fallback nội dung đã che PII.
+Parser dùng thư viện `email` của Python, ưu tiên `text/plain`, trích link HTML và lưu tệp với tên đã làm sạch cùng SHA-256. Trước khi gửi nội dung email cho summarizer, `redact_pii` che email, số điện thoại Việt Nam và MSSV. Summary chỉ chạy cho email học tập `SAFE` và giới hạn 150 ký tự; lỗi LLM dùng fallback nội dung đã che PII.
 
 ## Bộ phân loại
 
-TF-IDF kết hợp unigram/bigram và character n-gram với Logistic Regression là mặc định offline. Có thể chọn zero-shot bằng `EMAIL_CLASSIFIER=llm`; lỗi LLM rơi về TF-IDF. TF-IDF có độ trễ thấp, tái lập được và không cần mạng, nhưng phụ thuộc dữ liệu gán nhãn. Zero-shot tránh huấn luyện nhưng cần provider/API và kết quả phụ thuộc model/prompt. Bảng dưới dùng provider được cấu hình; `fake` chỉ đo đường fallback, không đại diện chất lượng LLM thật.
+TF-IDF kết hợp unigram/bigram và character n-gram với Logistic Regression là bộ phân loại mặc định chạy offline. Phương pháp này có độ trễ thấp, tái lập được và không cần mạng hay API, nhưng phụ thuộc vào chất lượng và độ phủ của dữ liệu gán nhãn.
 
 ## Heuristic, VirusTotal v3 và cache
 
@@ -232,7 +213,6 @@ Ngày chạy: {date.today().isoformat()}. Bộ dữ liệu mô phỏng ẩn danh
 | Phương pháp | Macro-F1 | Ghi chú |
 |---|---:|---|
 | TF-IDF word/char + `sklearn.linear_model.LogisticRegression` (Stratified 5-fold) | {baseline:.3f} | Đánh giá out-of-fold |
-| LLM zero-shot | {llm_f1:.3f} | {provider_note} |
 
 Phishing TF-IDF (precision {phishing_pr[0]:.3f}, recall {phishing_pr[1]:.3f}) được tính trên cùng bộ template mô phỏng; đây không phải ước lượng trên email thực tế.
 
@@ -248,6 +228,12 @@ Scanner URL/file đo theo bộ ca tổng hợp có nhãn kỳ vọng. VirusTotal
 """
     output = ROOT / "docs/report/D-email-bao-mat.md"
     output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        existing = output.read_text(encoding="utf-8")
+        marker = "\n## Khảo sát giải pháp hiện có"
+        idx = existing.find(marker)
+        if idx != -1:
+            report = report.rstrip() + "\n" + existing[idx:]
     output.write_text(report, encoding="utf-8")
     print(report)
     print(f"Report: {output}")

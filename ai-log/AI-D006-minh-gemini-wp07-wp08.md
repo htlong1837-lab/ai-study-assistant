@@ -13,51 +13,7 @@
 ## 1. Nội dung tương tác (Prompt & Phản hồi)
 
 ### Prompt đầy đủ
-> Đọc kỹ docs/plan_module_d.md, core/contracts.py và modules/email_security/models.py.
-Triển khai WP-08: Quét an toàn file đính kèm trong `modules/email_security/attachment_scanner.py` kèm unit tests đầy đủ trong `tests/email_security/test_attachment_scanner.py`:
-
-1. Quy tắc kiểm tra tĩnh (Heuristic & Magic Bytes):
-   - Tính mã băm SHA-256 (64 ký tự hex chữ thường, khớp regex `^[0-9a-f]{64}$` của `SafeAttachment` trong `core/contracts.py`).
-   - Chặn ngay (`SafetyStatus.MALICIOUS`) nếu phần mở rộng (kể cả phần mở rộng kép như `baitap.pdf.exe`) thuộc nhóm nguy hiểm: `.exe`, `.bat`, `.cmd`, `.com`, `.scr`, `.pif`, `.vbs`, `.vbe`, `.js`, `.jse`, `.wsf`, `.wsh`, `.ps1`, `.msi`, `.msp`, `.hta`, `.cpl`, `.jar`, `.reg`, `.lnk`, `.dll`, `.sys`.
-   - Kiểm tra Magic Bytes đầu file:
-     * Nếu file bắt đầu bằng `MZ` (`b"\x4d\x5a"` - PE executable), ELF (`b"\x7fELF"`), hoặc Mach-O (`b"\xcf\xfa\xed\xfe"`, `b"\xfe\xed\xfa\xcf"`) -> Gắn `SafetyStatus.MALICIOUS` (đặc biệt cảnh báo giả mạo nếu tên file kết thúc bằng `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.txt`, `.jpg`, `.png`).
-     * Nếu tên file là `.pdf` nhưng 5 byte đầu không phải `b"%PDF-"` -> Gắn `SafetyStatus.SUSPICIOUS` (sai định dạng header).
-   - Nếu file `.zip`: kiểm tra danh sách file bên trong bằng `zipfile` (thư viện chuẩn); nếu chứa bất kỳ file thực thi nguy hiểm nào -> `SafetyStatus.MALICIOUS`; nếu file nén có mật khẩu -> `SafetyStatus.SUSPICIOUS`.
-   - Các định dạng tài liệu/hình ảnh hợp lệ (`.pdf`, `.docx`, `.xlsx`, `.pptx`, `.txt`, `.csv`, `.png`, `.jpg`, `.jpeg`, `.zip` sạch) -> Gắn `SafetyStatus.SAFE`.
-
-2. Đầu ra & Quy tắc "Chặn tại cổng":
-   - Trả về dataclass `AttachmentScanResult` gồm: `filename`, `file_path`, `sha256`, `status: SafetyStatus`, `reasons: list[str]`, `safe_attachment: SafeAttachment | None`.
-   - Tuân thủ tuyệt đối quy tắc "Chặn tại cổng": chỉ tạo object `SafeAttachment` (để chuyển sang Module A) khi `status == SafetyStatus.SAFE` (hoặc `SUSPICIOUS` khi có cờ `allow_suspicious=True`); tuyệt đối trả về `None` nếu `MALICIOUS`.
-
-3. Kiểm thử & Chất lượng code:
-   - Viết unit tests trong `tests/email_security/test_attachment_scanner.py` bao phủ mọi nhánh (file sạch, PDF thật, EXE giả danh PDF bằng magic bytes `MZ`, đuôi kép `.pdf.exe`, file ZIP chứa `.bat`, file ZIP đặt mật khẩu, file không tồn tại).
-   - Chạy `pytest` và `ruff check .` đảm bảo pass 100%, không làm hỏng các test cũ.
-
-   Đọc kỹ docs/plan_module_d.md, core/config.py, core/contracts.py, modules/email_security/url_scanner.py và modules/email_security/attachment_scanner.py.
-Triển khai WP-07: Tích hợp VirusTotal v3 API và bộ nhớ đệm SQLite trong `modules/email_security/virustotal.py` kèm unit tests đầy đủ trong `tests/email_security/test_virustotal.py`:
-
-1. Kiến trúc & Quản lý khóa API:
-   - Đọc `VIRUSTOTAL_API_KEY` từ biến môi trường (`.env` / `os.getenv`). Nếu chưa cấu hình API key, hệ thống không crash mà tự động fallback về kết quả của bộ lọc heuristic trước đó kèm ghi chú trong `reasons`.
-   - Chỉ sử dụng thư viện chuẩn (`urllib.request`, `sqlite3`, `base64`, `hashlib`, `time`, `json`) hoặc thư viện đã có sẵn trong `requirements.txt`, không tự ý cài thêm thư viện ngoài.
-
-2. Bộ nhớ đệm SQLite (`vt_cache.sqlite`) & Rate Limit:
-   - Lưu cache kết quả tra cứu vào SQLite (mặc định `data/vt_cache.sqlite`, cho phép truyền `db_path=":memory:"` khi test) theo khóa `(resource_type, resource_key)` với `resource_type` là `"url"` hoặc `"sha256"`, kèm `malicious_count`, `suspicious_count`, `harmless_count`, `checked_at`.
-   - Hỗ trợ TTL (thời gian sống của cache, mặc định 24 giờ) để tránh gọi lại API trùng lặp.
-   - Tích hợp Rate Limiter giới hạn tối đa 4 request/phút (tuân thủ giới hạn gói miễn phí VirusTotal) với tùy chọn tắt delay khi chạy unit test.
-
-3. Quy tắc tra cứu "Heuristic chạy trước, chỉ tra VirusTotal khi nghi ngờ":
-   - Cung cấp 2 hàm chính:
-     * `lookup_url_reputation(url: str, ...)` (gọi endpoint `GET https://www.virustotal.com/api/v3/urls/{url_id}` với `url_id = base64.urlsafe_b64encode(url.encode()).decode().strip("=")`).
-     * `lookup_file_hash(sha256: str, ...)` (gọi endpoint `GET https://www.virustotal.com/api/v3/files/{sha256}`).
-   - Quy đổi số lượng engine phát hiện (`last_analysis_stats`) sang `SafetyStatus`:
-     * `malicious >= 2` -> `SafetyStatus.MALICIOUS`
-     * `malicious == 1` or `suspicious >= 1` -> `SafetyStatus.SUSPICIOUS`
-     * ngược lại -> `SafetyStatus.SAFE`
-   - Viết hàm kết hợp `verify_url_with_vt(heuristic_result, ...)` và `verify_attachment_with_vt(scan_result, ...)`: chỉ gọi VirusTotal API khi kết quả heuristic đang ở trạng thái `SafetyStatus.SUSPICIOUS` (bỏ qua nếu đã `SAFE` hoặc `MALICIOUS`, trừ khi bật `force_vt=True`).
-
-4. Kiểm thử & Chất lượng code:
-   - Viết unit tests trong `tests/email_security/test_virustotal.py` sử dụng `unittest.mock.patch` để giả lập phản hồi API VirusTotal (clean, suspicious, malicious, lỗi mạng/HTTP 429, thiếu API key) và kiểm tra cơ chế cache hit/miss trên SQLite `:memory:`.
-   - Chạy `pytest` và `ruff check .` đảm bảo toàn bộ repo pass 100%.
+> `Hỗ trợ viết phần WP-08 vs WP-07 cho Module D: đầu tiên là code attachment_scanner.py (WP-08) để quét tĩnh file đính kèm — tính mã băm SHA-256 chuẩn 64 ký tự hex, block cứng (MALICIOUS) mấy file đuôi nguy hiểm/đuôi kép kiểu .pdf.exe hay check Magic Bytes lòi ra MZ/ELF/Mach-O, check .pdf mất header %PDF- (SUSPICIOUS), soi ruột file .zip xem có giấu file thực thi (MALICIOUS) hay đặt pass (SUSPICIOUS) ko, nhớ luật "chặn tại cổng" chỉ tạo SafeAttachment gửi Module A khi SAFE (hoặc SUSPICIOUS nếu bật cờ), còn MALICIOUS thì auto None; tiếp theo là code virustotal.py (WP-07) tích hợp VirusTotal v3 API bằng thư viện chuẩn/có sẵn (đọc VIRUSTOTAL_API_KEY, thiếu key thì fallback về heuristic ko crash), kèm cache SQLite (vt_cache.sqlite, TTL 24h) vs rate limit 4 req/phút, nguyên tắc vàng là heuristic chạy trc, chỉ gọi VT check URL/hash khi kết quả đang SUSPICIOUS (trừ khi bật force_vt=True) rồi quy đổi số engine báo lỗi ra MALICIOUS/SUSPICIOUS/SAFE; cuối cùng viết full unit test cho cả 2 file (dùng mock API vs SQLite :memory:), chạy pytest + ruff check . bao h pass xanh 100% toàn repo là ok`
 
 ### Phản hồi đầy đủ từ AI
 AI đã đề xuất mã nguồn Python hoàn chỉnh cho hai mô-đun:
