@@ -65,8 +65,7 @@ Mỗi mục đã có sẵn tư liệu để làm nhanh.*
 
 ## Minh (D)
 
-- **Số đo trên email thật hoặc bộ công khai:** hiện chỉ có 60 email tự tạo, và F1 của LLM (0,048) đo
-  bằng LLM giả → chạy lại `eval/eval_module_d.py` với `LLM_PROVIDER=gemini`. Có thể thêm bộ phishing
+- **Số đo trên email thật hoặc bộ công khai:** hiện chỉ có 60 email tự tạo. Có thể thêm bộ phishing
   công khai (tiếng Anh) để đo riêng phần phát hiện lừa đảo, ghi rõ khác ngôn ngữ:
   [Phishing Email Detection (Kaggle, bản sao trên Hugging Face, LGPL-3.0)](https://huggingface.co/datasets/zefang-liu/phishing-email-dataset/blob/main/README.md),
   [Phishing Email Dataset — Naser Abdullah Alam (gộp Enron, CEAS, Nazario, SpamAssassin…)](https://baselight.app/u/kaggle/dataset/naserabdullahalam_phishing_email_dataset).
