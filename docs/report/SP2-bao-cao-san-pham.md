@@ -107,7 +107,7 @@ dữ liệu giả (`core/mocks.py`) để 4 người làm song song; bản cuố
 | A | LLM đọc PDF qua API, trả lời kèm trích dẫn trang, kiểm chứng trích dẫn | Chatbot không có tài liệu; tự dựng RAG | [A-hoi-dap.md](A-hoi-dap.md) |
 | B | LLM trích xuất có cấu trúc + luật chuẩn hoá ngày giờ tiếng Việt | Heuristic Regex; PhoBERT-NER | [B-trich-xuat.md](B-trich-xuat.md) |
 | C | Thoả mãn ràng buộc có tối ưu (CP-SAT) | EDF tham lam | [C-lap-lich.md](C-lap-lich.md) |
-| D | TF-IDF + hồi quy logistic; LLM zero-shot; heuristic URL + VirusTotal | So sánh lẫn nhau | [D-email-bao-mat.md](D-email-bao-mat.md) |
+| D | TF-IDF + hồi quy logistic; heuristic URL + VirusTotal | Đánh giá Stratified 5-fold (TF-IDF) và bộ kiểm tra tổng hợp (URL/tệp) | [D-email-bao-mat.md](D-email-bao-mat.md) |
 
 **Tích hợp giữa các module (đã nối, 20–22/11):**
 
@@ -178,7 +178,7 @@ kiểm thử tự động đều đạt (01/12).
 | A | 30 câu hỏi trên 1 giáo trình, **Gemini thật** (19/11) | Tìm đúng trang 91–96%; từ chối đúng 6/6 câu không có đáp án; 1/30 câu bị từ chối do trích dẫn không có trong tài liệu | Bộ câu hỏi chưa được người rà soát hết |
 | B | 20 email tự soạn (`eval/gold`) | Baseline regex (01/12, không cần khóa): Field F1 macro 56,3%; đúng hạn nộp 60% (50% khi bỏ mốc neo ngày nhận thư); phát hiện mâu thuẫn F1 0%; 0,2 ms/mẫu. Cấu hình LLM (`llm_direct`, `hybrid`) chưa đo: cần chạy `python -m eval.run_eval --config hybrid --split all` với khóa Gemini | Dữ liệu tự soạn; mới có baseline |
 | C | Dữ liệu tổng hợp, 3 kịch bản × 10 seed | Quá tải: CP-SAT giảm giờ thiếu có trọng số 24,1 → 16,5 và giờ thiếu việc ưu tiên cao 2,7 → 0,65; nhẹ/vừa: đỉnh tải 4 → 1–2,15 giờ/ngày | Dữ liệu tổng hợp |
-| D | 60 email tự tạo | TF-IDF Macro-F1 0,50; quét URL và tệp: Precision/Recall 1,0 trên bộ ca tự tạo; phishing 0,25/0,30 | Dữ liệu tự tạo; F1 của LLM đo bằng LLM giả nên không dùng được |
+| D | 60 email tự tạo | TF-IDF Macro-F1 0,50; quét URL và tệp: Precision/Recall 1,0 trên bộ ca tự tạo; phishing 0,25/0,30 | Dữ liệu tự tạo |
 
 **Phân tích.** Hai phần có số liệu đáng tin nhất là A (chạy với LLM thật) và C (thí nghiệm lặp 10 lần, có
 phương pháp cơ sở). Ở B, baseline regex chỉ đúng hạn nộp 60% và không phát hiện được mâu thuẫn nào, cho
