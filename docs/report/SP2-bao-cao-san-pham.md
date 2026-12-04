@@ -130,7 +130,7 @@ dữ liệu giả (`core/mocks.py`) để 4 người làm song song; bản cuố
 mục 2.3), rồi mỗi phần có một thư mục đặc tả trong `specs/`: `001-project-skeleton`, `002-scheduler`,
 `003-scheduler-experiments`, `004-assignment-extraction`, `005-document-qna`. Mỗi đặc tả đi theo các bước
 specify → plan → tasks → implement. Module D lập kế hoạch theo gói việc WP-00…WP-08
-(`docs/plan_module_d.md`).
+(`docs/module-d/plan_module_d.md`).
 
 **Làm song song nhờ hợp đồng dữ liệu.** Khung dự án (06/11) chốt trước các dataclass trong
 `core/contracts.py` và dữ liệu giả `core/mocks.py`, nên 4 người làm module của mình mà không chờ nhau;

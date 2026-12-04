@@ -38,7 +38,19 @@ def test_home_runs_without_ai():
     assert not at.exception, at.exception
 
 
-def test_scheduler_runs_both_algorithms():
+def test_scheduler_runs_both_algorithms(monkeypatch, tmp_path):
+    """App không còn dữ liệu mẫu: test tự đưa vào hai nhiệm vụ đã xác nhận, hạn trong tuần tới."""
+    from datetime import timedelta
+
+    from core import clock
+    from core.contracts import Priority, Task, TaskStatus
+
+    now = clock.now().replace(minute=0, second=0, microsecond=0)
+    tasks = [Task(id=f"t{i}", title=f"Bài {i}", course="CSDL", deadline=now + timedelta(days=3 + i),
+                  estimated_hours=2.0, priority=Priority.MEDIUM, status=TaskStatus.CONFIRMED,
+                  source="test", confidence=1.0) for i in (1, 2)]
+    monkeypatch.setattr("modules.scheduler.source.tasks_from_b", lambda repo: (tasks, []))
+    monkeypatch.setattr("core.workspace.GUESTS_DIR", tmp_path / "guests")
     at = AppTest.from_file(str(ROOT / "views" / "scheduler.py"), default_timeout=60).run()
     assert not at.exception
     at.button(key="run").click().run()
