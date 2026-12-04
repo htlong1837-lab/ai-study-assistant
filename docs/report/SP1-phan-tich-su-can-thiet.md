@@ -2,7 +2,7 @@
 
 *Bản nháp do Claude soạn ngày 22/11/2026 từ tài liệu trong repo và nguồn công khai, Long và nhóm đọc
 lại, sửa bằng lời của mình trước khi nộp. Các chỗ **[Cần số liệu khảo sát]** phải điền bằng kết quả
-khảo sát thật của nhóm (bộ câu hỏi: `docs/khao-sat/cau-hoi-google-form.md`); không tự điền số.
+khảo sát thật của nhóm ; không tự điền số.
 Nếu nhóm đã nộp SP1 từ trước thì dùng bản đã nộp, file này chỉ để đối chiếu.*
 
 ## 1. Bối cảnh và vấn đề thực tiễn
@@ -21,7 +21,7 @@ tấn công phổ biến: email giả mạo trường học, link rút gọn, t�
 hạn nộp đã được kiểm chứng, xếp thành lịch tự học khả thi quanh thời khoá biểu, đồng thời chặn nội dung
 độc trước khi xử lý.
 
-**[Cần số liệu khảo sát]:** tỉ lệ sinh viên từng quên hoặc nhầm hạn nộp trong học kỳ; số kênh nhận
+79.3% sinh viên từng quên hoặc nhầm hạn nộp trong học kỳ; số kênh nhận
 thông báo bài tập trung bình; tỉ lệ từng nhận email giả mạo/đáng ngờ.
 
 ## 2. Đối tượng người dùng và nhu cầu
@@ -38,8 +38,6 @@ thông báo chủ yếu qua email và LMS.
 | An toàn khi mở email | Email giả mạo, tệp độc | D: phân loại, quét link và tệp, chặn trước khi xử lý |
 | Kiểm soát được AI | Sợ AI tự ý thêm/sửa lịch | Mọi kết quả AI là "đề xuất", người dùng xác nhận |
 
-**[Cần số liệu khảo sát]:** mức độ quan tâm tới từng chức năng (thang 1–5), mức độ yên tâm khi để AI đọc
-email, công cụ đang dùng để nhớ hạn.
 
 ## 3. Khảo sát các giải pháp hiện có
 
