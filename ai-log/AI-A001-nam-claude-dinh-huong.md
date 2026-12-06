@@ -1,8 +1,8 @@
-# AI-A006 — Đánh giá Module A, định hướng, khung kế hoạch (plan) cho Module A
+# AI-A001 — Đánh giá Module A, định hướng, khung kế hoạch (plan) cho Module A
 
 | Trường thông tin | Nội dung |
 |---|---|
-| Mã tương tác | AI-A006 |
+| Mã tương tác | AI-A001 |
 | Người thực hiện | Nam |
 | Thời gian | 07/11/2026 - 09/11/2026 |
 | Công cụ AI | Claude (Claude Sonnet 5.5), ứng dụng chat claude.ai, có đọc file tải lên và tạo file `.md`; **không** chạy trên repo, không chạy lệnh trong repo của nhóm. |
