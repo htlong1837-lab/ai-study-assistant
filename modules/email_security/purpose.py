@@ -56,6 +56,7 @@ class FileRef:
     purpose: str
     placed_at: float = 0.0
     done: bool = False
+    email_ids: tuple[str, ...] = ()  # mọi thư chứa tệp này (cùng nội dung thì cùng một tệp)
 
 
 def _fold(text: str) -> str:
@@ -89,12 +90,14 @@ def decisions(ws) -> dict[str, dict]:
 
 
 def place(ws, state: MutableMapping[str, Any], sha: str, purpose: str, *, path: str, name: str,
-          email_id: str = "", subject: str = "") -> None:
+          email_id: str = "", subject: str = "", email_ids: list[str] | tuple[str, ...] = ()) -> None:
     """Đặt tệp vào thư mục ``purpose`` (xếp lại thì thay chỗ cũ, xoá dấu "đã xác nhận")."""
     if purpose not in PURPOSES:
         raise ValueError(f"thư mục không hợp lệ: {purpose}")
     d = decisions(ws)
-    d[sha] = {"purpose": purpose, "done": False, "path": str(path), "name": name, "email_id": email_id,
+    ids = list(dict.fromkeys([*(email_ids or ()), *([email_id] if email_id else [])]))
+    d[sha] = {"purpose": purpose, "done": False, "path": str(path), "name": name,
+              "email_id": email_id or (ids[0] if ids else ""), "email_ids": ids,
               "subject": subject, "placed_at": time.time()}
     ws.write_state("attachments", d)
     sync(ws, state)
@@ -137,7 +140,8 @@ def placed(ws, purposes: set[str] | tuple[str, ...] | None = None) -> list[FileR
             continue
         out.append(FileRef(sha, path, v.get("name") or Path(path).name, v.get("email_id", ""),
                            v.get("subject", ""), v["purpose"], float(v.get("placed_at", 0) or 0),
-                           bool(v.get("done"))))
+                           bool(v.get("done")),
+                           tuple(v.get("email_ids") or ([v["email_id"]] if v.get("email_id") else []))))
     return sorted(out, key=lambda f: -f.placed_at)
 
 

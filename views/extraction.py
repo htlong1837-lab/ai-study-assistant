@@ -5,7 +5,7 @@ from core.contracts import SafetyStatus, can_forward
 from core.llm_client import get_client
 from db.repository import Repository
 from modules.extraction import workflow
-from modules.extraction.intake import intake_from_d
+from modules.extraction.intake import emails_with, intake_from_d
 from modules.extraction.rule_extractor import NoCacheRepository, RuleBasedLLM
 from modules.email_security import purpose
 from views import _account, _attachments, _board, _ui
@@ -61,7 +61,12 @@ with c_doc:
         inbox_files = _attachments.extraction_files(ws)
         by_id = {e.id: e for e in intake.emails}
         intake.documents = [d for _, d in inbox_files]
-        intake.doc_email = {d.doc_id: by_id[r.email_id] for r, d in inbox_files if r.email_id in by_id}
+        intake.doc_email = {}
+        for r, d in inbox_files:  # một tệp có thể đến từ nhiều thư: nối với từng thư
+            ids = [i for i in (r.email_ids or (r.email_id,)) if i in by_id]
+            linked = [by_id[i] for i in ids] or emails_with(r.sha256, intake.emails)
+            if linked:
+                intake.doc_email[d.doc_id] = linked
         intake.from_d = True
     else:
         if intake.from_d and not intake.documents:
@@ -85,8 +90,8 @@ if st.button("🚀 Bắt đầu trích xuất email & tài liệu vào DB", key=
             if can_forward(e, allow_suspicious=allow):
                 touched |= set(workflow.process_email(e, client, work_repo, allow_suspicious=allow))
         for d in intake.documents:
-            touched |= set(workflow.process_document(d, client, work_repo,
-                                                     linked_email=intake.linked_email(d)))
+            for linked in intake.linked_emails(d) or [None]:  # mỗi thư chứa tệp được trích một lần
+                touched |= set(workflow.process_document(d, client, work_repo, linked_email=linked))
         for ref, _doc in inbox_files:
             purpose.mark_done(ws, st.session_state, ref.sha256)
     st.session_state["extract_flash"] = (

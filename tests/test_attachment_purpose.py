@@ -65,7 +65,7 @@ def test_board_moves_forward_safe_mail_only(tmp_path, monkeypatch):
         return att, SimpleNamespace(email=email, user_approved=approved, safe_attachments=[att])
 
     safe, sus = item("a" * 64, SafetyStatus.SAFE), item("b" * 64, SafetyStatus.SUSPICIOUS)
-    index = {safe[0].sha256: safe, sus[0].sha256: sus}
+    index = {safe[0].sha256: (safe[0], [safe[1]]), sus[0].sha256: (sus[0], [sus[1]])}
     forwarded = []
     touched = _attachments.apply_moves(ws, state, index, [
         {"sha": "a" * 64, "folder": "assignment"}, {"sha": "b" * 64, "folder": "material"},
@@ -75,6 +75,48 @@ def test_board_moves_forward_safe_mail_only(tmp_path, monkeypatch):
     assert ref.name == "tep.pdf" and ref.email_id == "e-a" and ref.subject == "[CSDL] Đồ án"
     _attachments.apply_moves(ws, state, index, [{"sha": "a" * 64, "folder": "inbox"}], forwarded.append)
     assert purpose.placed(ws) == []
+
+
+def test_same_file_in_two_emails_goes_with_both(tmp_path, monkeypatch):
+    """Hai thư gửi cùng một tệp (cùng nội dung) với hai hạn nộp khác nhau: tệp phải đi cùng cả hai thư."""
+    import streamlit as st
+
+    from views import _attachments
+
+    monkeypatch.setattr(st, "session_state", {}, raising=False)
+    monkeypatch.setattr(_attachments, "_text", lambda a: "")
+    ws = workspace.for_user("sv@gmail.com", base=tmp_path)
+    state = {}
+    sha = "c" * 64
+
+    def mail(i, name):
+        att = SimpleNamespace(sha256=sha, path=_file(tmp_path, f"{sha[:16]}_{name}"))
+        email = SimpleNamespace(id=f"e-{i}", subject=f"[AI] Thư {i}", safety=SafetyStatus.SAFE)
+        return SimpleNamespace(email=email, user_approved=False, safe_attachments=[att])
+
+    m1, m2 = mail(1, "de.pdf"), mail(2, "de_doi_ten.pdf")  # đổi tên tệp vẫn là cùng tệp
+    cards, index = _attachments.board_files(ws, [m1, m2])
+    assert len(cards) == 1 and "Thư 1" in cards[0]["subject"] and "Thư 2" in cards[0]["subject"]
+    forwarded = []
+    _attachments.apply_moves(ws, state, index, [{"sha": sha, "folder": "assignment"}], forwarded.append)
+    assert forwarded == [m1, m2]  # cả hai thư được chuyển tiếp
+    ref = purpose.placed(ws)[0]
+    assert ref.email_ids == ("e-1", "e-2")
+
+
+def test_extraction_links_shared_file_to_every_email():
+    from datetime import datetime
+
+    from modules.extraction.intake import Intake, emails_with
+
+    sha = "d" * 64
+    e1 = SimpleNamespace(id="e1", attachments=[f"/x/{sha[:16]}_de.pdf"], received_at=datetime(2026, 12, 1))
+    e2 = SimpleNamespace(id="e2", attachments=[f"/y/{sha[:16]}_khac_ten.pdf"], received_at=datetime(2026, 12, 3))
+    e3 = SimpleNamespace(id="e3", attachments=["/z/khong_lien_quan.pdf"], received_at=datetime(2026, 12, 3))
+    assert emails_with(sha, [e1, e2, e3]) == [e1, e2]
+    doc = _Doc("doc-1")
+    intake = Intake([e1, e2], [doc], doc_email={"doc-1": [e1, e2]})
+    assert intake.linked_emails(doc) == [e1, e2] and intake.linked_email(doc) is e1
 
 
 class _Att:

@@ -93,3 +93,29 @@ def test_no_cache_wrapper_keeps_cache_clean(tmp_path):
 
 def test_demo_emails_exist():
     assert len(list((Path(__file__).resolve().parents[2] / "data" / "demo").glob("*.eml"))) == 5
+
+
+def test_same_file_in_two_emails_reaches_both_tasks(tmp_path):
+    """Hai thư khác hạn nộp cùng đính kèm một đề: tệp phải gộp vào nhiệm vụ của cả hai thư."""
+    repo = Repository(tmp_path / "b.db")
+    llm = RuleBasedLLM()
+    mail_1 = _email("e-1", "[AI] Bài tập lớn số 2 - thuật toán A*",
+                    "Các em nộp trước 23h59 ngày 05/12/2026 trên LMS.")
+    mail_2 = _email("e-2", "[AI] Bài tập lớn số 3 - tìm kiếm cục bộ",
+                    "Các em nộp trước 23h59 ngày 19/12/2026 trên LMS.")
+    (t1,) = workflow.process_email(mail_1, llm, repo)
+    (t2,) = workflow.process_email(mail_2, llm, repo)
+    for linked in (mail_1, mail_2):  # như trang Trích xuất: mỗi thư chứa tệp một lần
+        workflow.process_document(DOC, llm, repo, linked_email=linked)
+    assert t1 != t2 and {t["id"] for t in repo.list_tasks()} == {t1, t2}  # hai bài khác nhau, không thừa
+    for tid in (t1, t2):
+        assert repo.get_assignment_details(tid)["naming_convention"] == "MSSV_HoTen_BTL2.zip"
+    assert repo.get_task(t2)["deadline"].startswith("2026-12-19T23:59")  # hạn riêng của thư 2 vẫn giữ
+
+
+def test_numbered_assignments_are_not_merged():
+    from modules.extraction.matcher import different_numbers
+
+    assert different_numbers("Bài tập lớn số 2 - thuật toán A*", "Bài tập lớn số 3 - tìm kiếm cục bộ")
+    assert not different_numbers("Bài tập lớn số 2", "Nộp bài tập lớn số 02 (cập nhật)")
+    assert not different_numbers("Báo cáo SP1", "Báo cáo tiến độ")  # một bên không có số: so như cũ

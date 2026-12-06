@@ -33,6 +33,17 @@ def token_similarity(str1: str, str2: str) -> float:
     return 0.7 * containment + 0.3 * jaccard
 
 
+def _numbers(text: str) -> set[str]:
+    """Các số trong tiêu đề ("Bài tập lớn số 2", "Lab 03") để phân biệt các bài cùng loại."""
+    return {n.lstrip("0") or "0" for n in re.findall(r"\d+", text or "")}
+
+
+def different_numbers(title_a: str, title_b: str) -> bool:
+    """Hai tiêu đề đều có số mà không chung số nào: là hai bài khác nhau dù chữ giống nhau."""
+    na, nb = _numbers(title_a), _numbers(title_b)
+    return bool(na and nb and not (na & nb))
+
+
 def find_matching_task(
     raw_assignment: RawAssignment,
     repo: Repository,
@@ -74,6 +85,8 @@ def find_matching_task(
         t_title = t.get("title") or ""
         t_course = t.get("course") or ""
 
+        if different_numbers(title, t_title):
+            continue  # "Bài tập lớn số 2" và "số 3" không phải một bài
         title_sim = token_similarity(title, t_title)
         
         # Nếu môn học được cung cấp ở cả hai phía, kiểm tra trùng khớp môn

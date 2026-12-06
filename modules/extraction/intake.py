@@ -23,13 +23,31 @@ class Intake:
     documents: list[ParsedDocument]
     approved_suspicious: set[str] = field(default_factory=set)
     from_d: bool = False  # False: chưa có gì từ D, đang dùng dữ liệu mẫu
-    doc_email: dict[str, ClassifiedEmail] = field(default_factory=dict)  # doc_id → email chứa tệp
+    doc_email: dict[str, list[ClassifiedEmail]] = field(default_factory=dict)  # doc_id → các email chứa tệp
 
     def linked_email(self, doc: ParsedDocument) -> ClassifiedEmail | None:
-        return self.doc_email.get(doc.doc_id)
+        emails = self.linked_emails(doc)
+        return emails[0] if emails else None
+
+    def linked_emails(self, doc: ParsedDocument) -> list[ClassifiedEmail]:
+        """Mọi email chứa tệp này: hai thư gửi cùng một tệp thì tệp được trích theo từng thư."""
+        got = self.doc_email.get(doc.doc_id)
+        if got is None:
+            return []
+        return list(got) if isinstance(got, list) else [got]
 
     def allow_suspicious(self, email: ClassifiedEmail) -> bool:
         return email.id in self.approved_suspicious
+
+
+def emails_with(sha: str, emails) -> list[ClassifiedEmail]:
+    """Các email có tệp đính kèm mang mã băm ``sha`` (D lưu tệp tên ``<sha[:16]>_<tên>``)."""
+    prefix = (sha or "")[:16]
+    if not prefix:
+        return []
+    from pathlib import Path
+
+    return [e for e in emails if any(Path(str(p)).name.startswith(prefix + "_") for p in (e.attachments or []))]
 
 
 def intake_from_d(state: Mapping[str, Any], mock_emails, mock_documents) -> Intake:
@@ -47,9 +65,12 @@ def intake_from_d(state: Mapping[str, Any], mock_emails, mock_documents) -> Inta
         for sha, doc in (state.get("verified_documents", {}) or {}).items():
             if not allows(state, sha, "extraction"):
                 continue
+            linked = emails_with(sha, emails)
             att = attachments.get(sha) if isinstance(attachments, dict) else None
-            if att is not None and att.email_id in by_id:
-                doc_email[doc.doc_id] = by_id[att.email_id]
+            if not linked and att is not None and att.email_id in by_id:
+                linked = [by_id[att.email_id]]
+            if linked:
+                doc_email[doc.doc_id] = linked
         return Intake(emails, documents, set(state.get("approved_suspicious_email_ids", set())), True,
                       doc_email)
     return Intake(list(mock_emails()), list(mock_documents()))

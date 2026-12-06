@@ -43,16 +43,22 @@ def display_name(path: str) -> str:
 
 
 def _files(items) -> list[tuple]:
-    """(tệp, email đã xử lý) của mọi thư không độc, mỗi tệp một lần."""
-    seen, out = set(), []
+    """(tệp, các email đã xử lý chứa nó) của mọi thư không độc, mỗi tệp một lần.
+
+    Hai thư gửi cùng một tệp (cùng nội dung, kể cả khác tên) là cùng một tệp: giữ đủ cả hai thư,
+    để khi xếp tệp thì cả hai thư cùng được chuyển tiếp và trang Trích xuất nối tệp với từng thư.
+    """
+    by_sha: dict[str, tuple] = {}
     for p in items:
         if p.email.safety is SafetyStatus.MALICIOUS:
             continue
         for a in p.safe_attachments:
-            if a.sha256 not in seen:
-                seen.add(a.sha256)
-                out.append((a, p))
-    return out
+            if a.sha256 in by_sha:
+                if p not in by_sha[a.sha256][1]:
+                    by_sha[a.sha256][1].append(p)
+            else:
+                by_sha[a.sha256] = (a, [p])
+    return list(by_sha.values())
 
 
 def _text(a) -> str:
@@ -86,15 +92,17 @@ def board_files(ws, items) -> tuple[list[dict], dict]:
     """Dữ liệu cho bảng: mỗi tệp một thẻ, ở cột Gmail nếu chưa xếp. Trả (thẻ, sha → (tệp, email))."""
     saved = purpose.decisions(ws)
     cards, index = [], {}
-    for a, p in _files(items):
+    for a, ps in _files(items):
         name = display_name(a.path)
         icon = _ui.file_label(name).split(" ", 1)[0]
         rec = saved.get(a.sha256)
         folder = rec["purpose"] if rec else "inbox"
-        cards.append({"sha": a.sha256, "name": name, "icon": icon, "subject": p.email.subject or "",
+        subject = " · ".join(dict.fromkeys(p.email.subject or "" for p in ps))
+        cards.append({"sha": a.sha256, "name": name, "icon": icon, "subject": subject,
                       "suggest": purpose.suggest(name, _text(a)), "folder": folder,
-                      "locked": folder == "inbox" and not _forwardable(p), "done": bool(rec and rec.get("done"))})
-        index[a.sha256] = (a, p)
+                      "locked": folder == "inbox" and not any(_forwardable(p) for p in ps),
+                      "done": bool(rec and rec.get("done"))})
+        index[a.sha256] = (a, ps)
     return cards, index
 
 
@@ -105,14 +113,17 @@ def apply_moves(ws, state, index: dict, moves: list[dict], forward: Callable) ->
         sha, folder = m.get("sha"), m.get("folder")
         if sha not in index:
             continue
-        a, p = index[sha]
+        a, ps = index[sha]
+        ok = [p for p in ps if _forwardable(p)]
         if folder == "inbox":
             purpose.unplace(ws, state, sha)
-        elif folder in purpose.PURPOSES and _forwardable(p):
+        elif folder in purpose.PURPOSES and ok:
             if folder != "skip":
-                forward(p)  # email chứa tệp đi qua cổng chuyển tiếp của D như cũ
+                for p in ok:
+                    forward(p)  # mọi thư chứa tệp đi qua cổng chuyển tiếp của D như cũ
             purpose.place(ws, state, sha, folder, path=a.path, name=display_name(a.path),
-                          email_id=p.email.id, subject=p.email.subject or "")
+                          email_id=ok[0].email.id, email_ids=[p.email.id for p in ok],
+                          subject=" · ".join(dict.fromkeys(p.email.subject or "" for p in ok)))
             touched.add(folder)
     return touched
 
