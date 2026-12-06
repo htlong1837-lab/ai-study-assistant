@@ -1,8 +1,8 @@
-# AI-A007 — Nhật ký thực thi và chỉnh sửa Module A
+# AI-A002 — Nhật ký thực thi và chỉnh sửa Module A
 
 | Trường thông tin | Nội dung |
 |---|---|
-| Mã tương tác | AI-A007 |
+| Mã tương tác | AI-A002 |
 | Người thực hiện | Nam |
 | Thời gian | 2026-11-19 đến 2026-12-05; cập nhật nhật ký ngày 2026-12-05 |
 | Công cụ AI | Codex (GPT-6), làm việc trong repo qua VS Code |
