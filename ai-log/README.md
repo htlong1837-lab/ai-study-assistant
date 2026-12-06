@@ -22,3 +22,5 @@ theo [TEMPLATE.md](TEMPLATE.md), ghi **ngay sau phiên**.
 | AI-A003 | Nam | 2026-11-09 | Codex (GPT-6) | Ghi nhận thu hồi API key cũ — [chi tiết](AI-A003-key-revocation-confirmed.md) |
 | AI-A004 | Nam | 2026-11-09 | Codex (GPT-6) | Ghi nhận fixture lịch sử chưa xác định — [chi tiết](AI-A004-fixture-uncertain.md) |
 | AI-A005 | Nam | 2026-11-09 | Codex (GPT-6) | Xác nhận fixture key-like là dữ liệu giả — [chi tiết](AI-A005-fixture-confirmed-fake.md) |
+| AI-A006 | Nam | 2026-11-07 → 2026-11-09 | Claude (Sonnet 5.5, claude.ai) | Đánh giá Module A, định hướng, khung kế hoạch sửa lỗi và giao diện đọc PDF — [chi tiết](AI-A006-nam-claude-dinh-huong.md) |
+| AI-A007 | Nam | 2026-11-19 → 2026-12-05 | Codex (GPT-6) | Luồng D → A chỉ nhận tệp qua Module D, sửa import PyMuPDF, chuẩn hoá và chạy benchmark 30 câu với Gemini — [chi tiết](AI-A007-nam-codex-module-a.md) |
