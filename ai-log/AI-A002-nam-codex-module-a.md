@@ -4,7 +4,7 @@
 |---|---|
 | Mã tương tác | AI-A002 |
 | Người thực hiện | Nam |
-| Thời gian | 2026-11-19 đến 2026-12-05; cập nhật nhật ký ngày 2026-12-05 |
+| Thời gian | 2026-11-09 đến 2026-12-05; cập nhật nhật ký ngày 2026-12-06 |
 | Công cụ AI | Codex (GPT-6), làm việc trong repo qua VS Code |
 | Mục đích | Hoàn thiện luồng tài liệu của Module A theo yêu cầu chỉ nhận file qua Module D; sửa import PyMuPDF; chuẩn hóa và chạy bộ benchmark Q&A với PDF giáo trình; ghi nhận chính xác lỗi Q8. |
 | Prompt đầy đủ | Các yêu cầu nguyên văn được ghi ở mục “Yêu cầu và trao đổi”. Phần này chỉ gồm công việc thực thi code và xử lý benchmark. |
@@ -14,10 +14,29 @@
 | Nội dung chỉnh sửa hoặc loại bỏ | Bỏ chức năng tải PDF/TXT/Markdown trực tiếp trong views/qa.py; thay bằng luồng nhận SafeAttachment từ Module D. Thêm load_safe_attachment trong modules/qa/loader.py để kiểm tra file tồn tại, không rỗng và SHA-256 khớp trước khi parse. Sửa views/email_security.py để chuyển các file đính kèm an toàn sang A, tránh thêm trùng. Đổi import fitz thành import pymupdf as fitz trong parser và fixture kiểm thử.  
 
 Với benchmark, chuẩn hóa định dạng gold_evidence thành chuỗi theo yêu cầu của runner. Cập nhật báo cáo để ghi Q8 là lỗi citation verifier. Không sửa đáp án/bằng chứng Q8 hoặc nới verifier để ép câu này thành pass. Phần nội dung câu hỏi, đáp án chuẩn, cờ review và chỉnh sửa Q24 do người dùng cung cấp hoặc cập nhật; Codex hỗ trợ kiểm tra và hướng dẫn. |
-| Cách kiểm chứng | Validator kiểm tra dataset và bằng chứng trên PDF; test QA mục tiêu; Ruff; đối chiếu file kết quả của runner và lỗi Q8. *(Nam bổ sung kiểm tra thủ công/trình duyệt nếu đã thực hiện.)* |
+| Cách kiểm chứng | Validator kiểm tra dataset và bằng chứng trên PDF; test QA mục tiêu; Ruff; đối chiếu file kết quả của runner và lỗi Q8. |
 | Kết quả áp dụng | A chỉ nhận tài liệu được Module D chuyển sang; bộ benchmark có 30 bản ghi; lần chạy `gemini-3.5-flash-lite` có 29 câu được đánh giá và Q8 bị citation verifier từ chối. Gold answers vẫn cần người xác nhận nội dung. |
 
 ## 1. Yêu cầu và trao đổi
+
+### Bốn phiên Codex ngày 2026-11-09 (bổ sung từ nhật ký cũ)
+
+1. **Sửa theo review PR**  
+   **Prompt:** `ok tôi đã duyệt file bạn tạo là plan-fixes-from-review. Bây giờ thực thi sửa dựa trên file này nhé`  
+   **Kết quả:** Chuyển QA sang `modules/qa/`, tích hợp `views/qa.py` vào app chung và dùng contract dùng chung; bỏ implementation trùng trong `src/`, SDK cũ, spec trùng và sáu script Specify. Kiểm tra ghi nhận `91 passed`; app khởi động được. Còn chờ Nam xác nhận fixture/key-like có từng là credential thật không.
+
+2. **Xác nhận thu hồi key**  
+   **Prompt:** `ok đã xóa rồi`  
+   **Kết quả:** Ghi nhận theo xác nhận của Nam rằng key cũ đã được xóa/thu hồi; cập nhật tài liệu audit. Không truy cập tài khoản Google và không rewrite lịch sử Git.
+
+3. **Fixture chưa xác định**  
+   **Prompt:** `Fixture cũ trong test có hình thức giống API key; tôi không nhớ nó có trùng với key thật hay không. Giá trị được lược bỏ khỏi nhật ký.`  
+   **Kết quả:** Đánh dấu fixture là chưa xác định; không kết luận thật/giả, không khôi phục key và không sửa lịch sử Git.
+
+4. **Xác nhận fixture là giả**  
+   **Prompt:** `nhưng mà tôi nhận ra là fixture này là giả nhé vì cấu trúc của nó là [chuỗi giả tuần tự đã lược bỏ], là giả nhé`  
+   **Kết quả:** Ghi nhận fixture là chuỗi giả tuần tự theo xác nhận của Nam; đánh dấu A0 hoàn tất và cập nhật audit. Không ghi giá trị fixture/key vào nhật ký.
+
 
 ### Yêu cầu ban đầu
 
