@@ -27,10 +27,10 @@ python -m scripts.make_demo_emails
 |---|---|---|---|---|---|
 | 1 | Long | Hôm nay | Giới thiệu luồng (sơ đồ ở SP2 mục 2.1, chiếu kèm) | Trang Hôm nay dựng bằng hiệu ứng con trỏ; sơ đồ D → B → C, D → A | Vấn đề: bài tập phân tán, hạn tiếng Việt, email độc. AI chỉ đề xuất |
 | 2 | Minh | Hộp thư | Bấm "Đăng nhập bằng Google" (nếu đã bật), hoặc mở "Cách khác", tải các file `data/demo/*.eml` ở ô "File .eml" | `01` và `02`: nhãn bài tập, an toàn. `03`: lừa đảo, **độc hại** — link `bit.ly` nghi ngờ, tệp `.pdf` thật ra là `.exe` | Cổng chặn: email độc không bao giờ sang A/B; tệp chỉ tra VirusTotal bằng SHA-256, không tải lên |
-| 3 | Minh | Hộp thư | Bấm "Duyệt & chuyển tiếp" cho `01` và `02` | Báo đã chuyển; `03` không có nút chuyển | Người dùng quyết định chuyển tiếp |
+| 3 | Minh | Hộp thư | Bấm "Duyệt & chuyển tiếp" cho `01` và `02`; ở khung "📎 Tệp đính kèm", kéo `de_bai_BTL2.pdf` vào thư mục **📝 Bài tập** | Báo đã chuyển; `03` không có nút chuyển, tệp của nó bị khoá; tệp đã xếp hiện ở thư mục Bài tập | Người dùng quyết định chuyển tiếp và quyết định tệp nào dùng vào việc gì |
 | 4 | Duy | Trích xuất | Thấy 2 email từ D; bấm "Bắt đầu trích xuất" | Đề xuất "Bài tập lớn số 2", hạn 05/12 kèm câu trích; email dời hạn tạo **đề xuất cập nhật** hạn 12/12 | Chuẩn hoá ngày giờ tiếng Việt; câu trích phải có thật trong email; phát hiện thay đổi |
 | 5 | Duy | Trích xuất | Chấp nhận đề xuất dời hạn, xác nhận nhiệm vụ | Nhiệm vụ chuyển sang "đã xác nhận" | AI chỉ đề xuất — người dùng xác nhận |
-| 6 | Nam | Hỏi đáp | Chọn `de_bai_BTL2.pdf` (từ Module D) | Báo "đã qua cổng Module D"; trình đọc PDF | Chỉ nhận tệp đã quét, kiểm tra SHA-256 |
+| 6 | Nam | Hỏi đáp | Chọn `de_bai_BTL2.pdf` (đã xếp vào Bài tập ở bước 3) | Báo "đã qua cổng Module D"; trình đọc PDF | Chỉ nhận tệp đã quét, kiểm tra SHA-256 |
 | 7 | Nam | Hỏi đáp | Hỏi "Tiêu chí chấm gồm những gì?" rồi bôi đen "Hạn nộp…" và hỏi | Trả lời kèm trích dẫn trang 1 | Trích dẫn được kiểm chứng; không có căn cứ thì từ chối |
 | 8 | Nam | Hỏi đáp | Hỏi câu không có trong đề ("Thầy cho điểm cộng không?") | Từ chối trả lời | Benchmark Gemini thật: từ chối đúng 6/6 |
 | 9 | Long | Lập lịch | Thấy nhiệm vụ của B đã tích; tải `data/sample/thoi_khoa_bieu.csv`; chọn "So sánh cả hai", bấm "Xếp lịch tự động" | Lịch tuần quanh giờ lên lớp; mục "So sánh hai cách xếp" có bảng EDF / CP-SAT | Thí nghiệm 3 kịch bản × 10 seed |

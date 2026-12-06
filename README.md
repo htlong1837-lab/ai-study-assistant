@@ -13,14 +13,17 @@ thành lịch học có nhắc nhở, kèm hỏi đáp có trích dẫn trang. A
 2. **Hộp thư** → **Đăng nhập bằng Google** (chỉ đọc thư; bật một lần theo `docs/dang-nhap-google.md`).
    Không muốn dùng Gmail thật: mở "Cách khác" → **File .eml**, tải các email tự soạn trong `data/demo/`
    (sinh lại bằng `python -m scripts.make_demo_emails`): email bài tập qua cổng, email lừa đảo bị chặn.
-   Chọn từng email bài tập → **Duyệt & chuyển tiếp**. Email thứ tư kèm lịch nộp bằng Excel và yêu cầu
-   bằng Word: mỗi dòng có hạn trong bảng thành một nhiệm vụ.
+   Chọn từng email bài tập → **Duyệt & chuyển tiếp**. Ở khung **📎 Tệp đính kèm**, kéo tệp đề bài vào
+   thư mục **📝 Bài tập** (giáo trình vào **Tài liệu học**, lịch thi vào **Lịch thi**): trang Trích xuất
+   và Hỏi đáp chỉ dùng tệp bạn đã xếp. Email thứ tư kèm lịch nộp bằng Excel và yêu cầu bằng Word: mỗi
+   dòng có hạn trong bảng thành một nhiệm vụ.
 3. **Trích xuất bài tập** → **Bắt đầu trích xuất**: ra nhiệm vụ có hạn nộp, tiêu chí chấm lấy từ đề
    PDF đính kèm, và đề xuất dời hạn từ email thứ hai. Chấp nhận, rồi **Xác nhận vào lịch**.
 4. **Lập lịch & nhắc nhở**: tải thời khoá biểu (ảnh, PDF hoặc CSV), bấm **Xếp lịch tự động**. Lịch
    tuần sửa trực tiếp: kéo khối học hoặc buổi lên lớp sang ô khác, kéo mép dưới đổi độ dài, bấm ô trống
    thêm khối học hoặc việc riêng. Đánh dấu khối đã học, đồng hồ tập trung, tải file `.ics`.
-5. **Hỏi đáp tài liệu**: đề bài từ email đã có sẵn để đọc và hỏi (cần khóa Gemini để hỏi).
+5. **Hỏi đáp tài liệu**: tệp đã xếp vào **Bài tập** hoặc **Tài liệu học** có sẵn để đọc và hỏi (cần
+   khóa Gemini để hỏi).
 
 Tính năng nổi bật:
 
@@ -38,7 +41,7 @@ Tính năng nổi bật:
 | Module | Phụ trách | Thư mục | Trang |
 |---|---|---|---|
 | A — Hỏi đáp tài liệu qua API | Nam | `modules/qa/` | `views/qa.py` |
-| B — Trích xuất yêu cầu bài tập | Trường | `modules/extraction/` | `views/extraction.py` |
+| B — Trích xuất yêu cầu bài tập | Duy | `modules/extraction/` | `views/extraction.py` |
 | C — Lập lịch & nhắc nhở, khung giao diện | Long | `modules/scheduler/` | `views/scheduler.py` |
 | D — Email & bảo mật | Hoàng Minh | `modules/email_security/` | `views/email_security.py` |
 
