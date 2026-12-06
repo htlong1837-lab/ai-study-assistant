@@ -224,4 +224,4 @@
 - **Tổng kết kiểm thử tự động toàn hệ thống:**
   - `tests/extraction/` (Module B): **101/101 tests passed 100%**.
   - Toàn bộ repo (`tests/` gồm cả Module A, B, C, D): **498/498 tests passed 100%** trong 73.65 giây.
-  - Benchmark Hybrid (`eval/run_eval.py`): Field Macro F1 đạt **100%**, Conflict F1 đạt **100%**, độ trễ trung bình **0.6 ms/mẫu** trên trọn bộ 20 bài tập giả định.
+  - Benchmark Hybrid (`eval/run_eval.py`, chạy mô phỏng / không gọi LLM thật): Field Macro F1 đạt **100%**, Conflict F1 đạt **100%**, độ trễ trung bình **0.6 ms/mẫu** trên trọn bộ 20 bài tập giả định.

@@ -1,9 +1,6 @@
 # SP1 — Báo cáo phân tích sự cần thiết của hệ thống: Trợ lý AI học tập và lịch trình
 
-*Bản nháp do Claude soạn ngày 22/11/2026 từ tài liệu trong repo và nguồn công khai, Long và nhóm đọc
-lại, sửa bằng lời của mình trước khi nộp. Các chỗ **[Cần số liệu khảo sát]** phải điền bằng kết quả
-khảo sát thật của nhóm ; không tự điền số.
-Nếu nhóm đã nộp SP1 từ trước thì dùng bản đã nộp, file này chỉ để đối chiếu.*
+*Bản nháp do Claude soạn ngày 22/11/2026 từ tài liệu trong repo và nguồn công khai, đã cập nhật số liệu khảo sát thật của nhóm ở mục 1. Các nội dung chưa có trong biểu mẫu khảo sát hiện tại vẫn được giữ nguyên phạm vi thực tế, không tự điền số.*
 
 ## 1. Bối cảnh và vấn đề thực tiễn
 
@@ -21,8 +18,7 @@ tấn công phổ biến: email giả mạo trường học, link rút gọn, t�
 hạn nộp đã được kiểm chứng, xếp thành lịch tự học khả thi quanh thời khoá biểu, đồng thời chặn nội dung
 độc trước khi xử lý.
 
-79.3% sinh viên từng quên hoặc nhầm hạn nộp trong học kỳ; số kênh nhận
-thông báo bài tập trung bình; tỉ lệ từng nhận email giả mạo/đáng ngờ.
+**Kết quả khảo sát của nhóm** (Google Form, 30 phản hồi, tổng hợp ngày 06/12/2026): **90%** (27/30 người) thường xuyên nộp hoặc nhận bài tập qua email; **79,3%** (23/29 người trả lời câu hỏi này) từng bị nhầm lịch nộp bài hoặc nộp sai email. 
 
 ## 2. Đối tượng người dùng và nhu cầu
 
