@@ -1,8 +1,7 @@
 # SP2 — Phần C: Lập lịch học và nhắc nhở
 
-*Người phụ trách: Long. Bản nháp do AI hỗ trợ soạn (xem nhật ký AI-002); số liệu lấy từ
-`experiments/results/` và phải được người phụ trách đọc, kiểm chứng và viết lại bằng lời của mình
-trước khi nộp.*
+*Người phụ trách: Long. Soạn với sự hỗ trợ của AI (xem nhật ký AI-002); số liệu lấy từ
+`experiments/results/`, người phụ trách đã đọc lại, kiểm chứng và chỉnh sửa.*
 
 ## C.1. Bài toán
 

@@ -1,6 +1,6 @@
 # SP1 — Báo cáo phân tích sự cần thiết của hệ thống: Trợ lý AI học tập và lịch trình
 
-*Bản nháp do Claude soạn ngày 22/11/2026 từ tài liệu trong repo và nguồn công khai, đã cập nhật số liệu khảo sát thật của nhóm ở mục 1. Các nội dung chưa có trong biểu mẫu khảo sát hiện tại vẫn được giữ nguyên phạm vi thực tế, không tự điền số.*
+*Soạn với sự hỗ trợ của AI (Claude, xem nhật ký AI-003) từ tài liệu trong repo và nguồn công khai; nhóm đã đọc lại, chỉnh sửa và đưa số liệu khảo sát thật của nhóm vào mục 1. Nội dung khảo sát chưa hỏi tới thì không tự điền số.*
 
 ## 1. Bối cảnh và vấn đề thực tiễn
 
