@@ -110,7 +110,8 @@
   }
   function height() {
     const h = $('wrap').offsetHeight + 2;
-    if (h !== lastHeight) { lastHeight = h; send('streamlit:setFrameHeight', {height: h}); }
+    // So cả với chiều cao thật của khung: Streamlit có lúc thu khung về 2px dù ta đã báo đúng.
+    if (h !== lastHeight || Math.abs(window.innerHeight - h) > 4) { lastHeight = h; send('streamlit:setFrameHeight', {height: h}); }
   }
   function emit() {
     const blocks = items.filter(x => x.kind === 'study').map(x => ({task_id: x.task_id, start: join(x.date, x.s), end: join(x.date, x.e)}));
@@ -426,6 +427,7 @@
   }, 500);
   // Chiều cao nội dung đổi (vẽ xong, ảnh/phông tải muộn) thì báo lại cho Streamlit.
   if (window.ResizeObserver) new ResizeObserver(() => height()).observe($('wrap'));
+  setInterval(() => { if (P) height(); }, 700);
 })();
 </script>
 </body>
