@@ -119,3 +119,16 @@ def test_numbered_assignments_are_not_merged():
     assert different_numbers("Bài tập lớn số 2 - thuật toán A*", "Bài tập lớn số 3 - tìm kiếm cục bộ")
     assert not different_numbers("Bài tập lớn số 2", "Nộp bài tập lớn số 02 (cập nhật)")
     assert not different_numbers("Báo cáo SP1", "Báo cáo tiến độ")  # một bên không có số: so như cũ
+
+
+def test_same_deadline_makes_no_proposal(tmp_path):
+    """Thư nhắc lại đúng hạn cũ (kể cả khác cách ghi múi giờ/giây) không tạo đề xuất "29/11 → 29/11"."""
+    repo = Repository(tmp_path / "b.db")
+    llm = RuleBasedLLM()
+    body = "Các em nộp Bài tập vật lí đại cương 2 trước 23h59 ngày 29/11/2026 lên LMS"
+    (tid,) = workflow.process_email(_email("e-1", "[Vật lí 2] Thông báo nộp bài tập", body), llm, repo)
+    repo.update_task_fields(tid, deadline="2026-11-29T23:59:59")  # cùng phút, không múi giờ
+    workflow.process_email(_email("e-2", "[Vật lí 2] Thông báo nộp bài tập", body), llm, repo)
+    assert repo.list_pending_proposals() == []
+    assert workflow.same_moment("2026-11-29T23:59:00+07:00", "2026-11-29T23:59:30")
+    assert not workflow.same_moment("2026-11-29T23:59:00+07:00", "2026-12-06T23:59:00+07:00")

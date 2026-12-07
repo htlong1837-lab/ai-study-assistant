@@ -33,6 +33,21 @@ def _ensure_dt(val: Any) -> datetime | None:
         return None
 
 
+def same_moment(a: Any, b: Any) -> bool:
+    """Hai hạn nộp có cùng thời điểm không (bỏ qua giây và khác biệt có/không múi giờ)."""
+    da, db = _ensure_dt(a), _ensure_dt(b)
+    if da is None or db is None:
+        return False
+    from modules.extraction.datetime_normalizer import _ensure_tz as ensure_tz
+
+    return ensure_tz(da).replace(second=0, microsecond=0) == ensure_tz(db).replace(second=0, microsecond=0)
+
+
+def _pending_same(repo: Repository, task_id: str, field: str, new_value: Any) -> bool:
+    return any(p.get("field") == field and same_moment(p.get("new_value"), new_value)
+               for p in repo.list_pending_proposals(task_id))
+
+
 def process_email(
     email: ClassifiedEmail,
     llm: LLMClient,
@@ -64,12 +79,19 @@ def process_email(
 
         if matching_task:
             task_id = matching_task["id"]
-            # Nếu là email dời hạn / đính chính hoặc task đã confirmed nhưng có deadline mới khác
             old_deadline_str = matching_task.get("deadline")
             old_deadline_dt = _ensure_dt(old_deadline_str)
 
-            if raw_a.is_extension_notice or (deadline_dt and old_deadline_dt and deadline_dt != old_deadline_dt):
-                # Tạo đề xuất cập nhật (task_update_proposals)
+            # Hạn nộp thật sự đổi (cả hai nguồn đều có hạn và khác nhau):
+            # tạo đề xuất cập nhật để người dùng chọn.
+            # So theo phút và quy về cùng múi giờ: "23:59" với "23:59:00+07:00" là một hạn.
+            deadline_changed = bool(deadline_dt and old_deadline_dt
+                                    and not same_moment(deadline_dt, old_deadline_dt))
+            if deadline_changed and _pending_same(repo, task_id, "deadline", deadline_iso):
+                repo.add_sources(task_id, item.sources)  # đề xuất y hệt đang chờ: không tạo thêm
+                created_or_updated_task_ids.append(task_id)
+                continue
+            if deadline_changed:
                 quote = ""
                 if raw_a.deadlines and raw_a.deadlines[0].evidence:
                     quote = raw_a.deadlines[0].evidence.quote
@@ -83,7 +105,14 @@ def process_email(
                     "quote": quote,
                     "status": "pending",
                 })
-                # Đồng thời thêm vào task_sources
+                repo.add_sources(task_id, item.sources)
+                created_or_updated_task_ids.append(task_id)
+                continue
+
+            # Email dời hạn / đính chính nhưng hạn KHÔNG đổi (hoặc thiếu hạn):
+            # vẫn thuộc về bài tập đã có — chỉ ghi thêm nguồn, không tạo đề xuất
+            # thừa kiểu "29/11 → 29/11" và không tạo task trùng.
+            if raw_a.is_extension_notice:
                 repo.add_sources(task_id, item.sources)
                 created_or_updated_task_ids.append(task_id)
                 continue

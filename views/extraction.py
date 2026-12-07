@@ -28,6 +28,10 @@ llm_ready = llm_status()
 if msg := st.session_state.pop("extract_flash", None):
     st.toast(msg, icon="📝")
 intake = intake_from_d(st.session_state, list, list)  # chỉ email và tệp người dùng đã duyệt ở Hộp thư
+# Thư đã trích xuất xong thì rời ô đầu vào (nhớ theo tài khoản, đăng xuất vào lại vẫn ẩn).
+_done_mail = set(ws.read_state("extracted_emails", []) or [])
+_all_mail = list(intake.emails)
+intake.emails = [e for e in _all_mail if e.id not in _done_mail]
 
 # ---------------------------------------------------------------- 1. Cổng tiếp nhận Nguồn dữ liệu (Gate)
 st.subheader("1. Nguồn dữ liệu đầu vào (Email & Tài liệu)")
@@ -38,7 +42,9 @@ c_email, c_doc = st.columns(2)
 with c_email:
     st.markdown("##### 📧 Email đã qua kiểm tra")
     if intake.from_d:
-        st.caption(f"{len(intake.emails)} email đã duyệt ở trang Hộp thư.")
+        _hidden = len(_all_mail) - len(intake.emails)
+        st.caption(f"{len(intake.emails)} email đã duyệt ở trang Hộp thư, chưa trích xuất."
+                   + (f" {_hidden} email đã trích xuất xong được ẩn." if _hidden else ""))
     else:
         st.caption("Chưa có email nào được chuyển từ trang Hộp thư.")
     for e in intake.emails:
@@ -59,12 +65,12 @@ with c_doc:
     if purpose.placed(ws, ("assignment",)):
         st.caption("Tệp bạn xếp vào thư mục **📝 Bài tập** ở Hộp thư. Tích tệp muốn trích xuất.")
         inbox_files = _attachments.extraction_files(ws)
-        by_id = {e.id: e for e in intake.emails}
+        by_id = {e.id: e for e in _all_mail}  # kể cả thư đã ẩn: tệp mới vẫn nối đúng thư
         intake.documents = [d for _, d in inbox_files]
         intake.doc_email = {}
         for r, d in inbox_files:  # một tệp có thể đến từ nhiều thư: nối với từng thư
             ids = [i for i in (r.email_ids or (r.email_id,)) if i in by_id]
-            linked = [by_id[i] for i in ids] or emails_with(r.sha256, intake.emails)
+            linked = [by_id[i] for i in ids] or emails_with(r.sha256, _all_mail)
             if linked:
                 intake.doc_email[d.doc_id] = linked
         intake.from_d = True
@@ -94,6 +100,7 @@ if st.button("🚀 Bắt đầu trích xuất email & tài liệu vào DB", key=
                 touched |= set(workflow.process_document(d, client, work_repo, linked_email=linked))
         for ref, _doc in inbox_files:
             purpose.mark_done(ws, st.session_state, ref.sha256)
+        ws.write_state("extracted_emails", sorted(_done_mail | {e.id for e in intake.emails}))
     st.session_state["extract_flash"] = (
         f"Đã xử lý xong: {len(touched)} bài tập được tạo hoặc cập nhật." if touched
         else "Không tìm thấy bài tập nào có hạn nộp trong các nguồn này.")
@@ -121,7 +128,12 @@ if conflicts:
                 st.rerun()
 
 # ---------------------------------------------------------------- 3. Đề xuất Dời hạn nộp (Update Proposals)
-proposals = repo.list_pending_proposals()
+proposals = []
+for prop in repo.list_pending_proposals():  # đề xuất cũ kiểu "29/11 → 29/11" (hạn không đổi): bỏ luôn
+    if prop.get("field") == "deadline" and workflow.same_moment(prop.get("old_value"), prop.get("new_value")):
+        workflow.reject_update_proposal(prop["id"], repo=repo)
+    else:
+        proposals.append(prop)
 if proposals:
     st.subheader("🔔 Đề xuất Dời hạn / Thay đổi Yêu cầu")
     for prop in proposals:

@@ -224,7 +224,10 @@ def add_upload(ws, state, filename: str, data: bytes, folder: str = "material") 
 
 def extraction_files(ws) -> list[tuple]:
     """Trang Trích xuất: tệp trong thư mục Bài tập, mỗi tệp một ô tích. Trả (tệp, tài liệu) được tích."""
-    refs = purpose.placed(ws, ("assignment",))
+    every = purpose.placed(ws, ("assignment",))
+    refs = [r for r in every if not r.done]  # tệp đã trích xuất xong thì rời ô đầu vào
+    if len(every) > len(refs):
+        st.caption(f"{len(every) - len(refs)} tệp đã trích xuất xong được ẩn.")
     if not refs:
         return []
     new = arrivals(refs, "extraction")
@@ -234,7 +237,7 @@ def extraction_files(ws) -> list[tuple]:
             c_tick, c_file = st.columns([1, 9], vertical_alignment="center")
             use = c_tick.checkbox("Dùng", value=True, key=f"use_{ref.sha256[:12]}", label_visibility="collapsed")
             c_file.html(file_chip(ref, ref.sha256 in new))
-            c_file.caption(("✓ đã trích xuất · " if ref.done else "") + f"từ thư: {ref.subject}")
+            c_file.caption(f"từ thư: {ref.subject}")
         doc = parsed(ref)
         if use and doc is not None:
             chosen.append((ref, doc))
