@@ -14,7 +14,7 @@ Trong học tập đại học, sinh viên thường xuyên phải đọc các t
 
 ### A.1.2. Vai trò của Module A trong luồng hệ thống
 Module A là điểm tiếp nhận tài liệu đầu vào sau cổng bảo mật và phục vụ đồng thời hai nhiệm vụ:
-- **Hỏi đáp trực tiếp cho người học (Reader-first QA):** Cho phép đọc PDF trực tiếp trên giao diện, bôi đen đoạn chưa hiểu để hỏi ngay (Giải thích, Đơn giản hóa, Dịch, Định nghĩa, Hỏi tùy chỉnh) hoặc hỏi trên toàn tài liệu, kèm trích dẫn trang có thể bấm nhảy tới đúng vị trí.
+- **Hỏi đáp trực tiếp cho người học (Reader-first QA):** Cho phép đọc PDF trực tiếp trên giao diện, kéo thanh dọc giữa hai khung để mở rộng khung tài liệu; câu trả lời kèm trích dẫn trang có thể bấm nhảy tới đúng vị trí. Sau góp ý dùng thử, nhóm đã bỏ hộp hỏi nhanh khi bôi đen (Giải thích, Đơn giản hóa, Dịch, Định nghĩa, Hỏi…) cho giao diện gọn; hỏi cả tài liệu ngay trên trang dùng nút Ask Gemini của Chrome. Phần xử lý hỏi đáp có trích dẫn (`QAService`) vẫn giữ nguyên và là đối tượng của benchmark ở mục kiểm thử.
 - **Cung cấp văn bản đã phân tích (`ParsedDocument`) cho Module B:** Tách nội dung theo từng trang đánh số từ 1 để Module B trích xuất yêu cầu bài tập, hạn nộp và phát hiện mâu thuẫn với email.
 
 ---
@@ -31,7 +31,7 @@ Hệ thống kết hợp trình đọc PDF.js nhúng trực tiếp với pipelin
 
 2. **Chọn ngữ cảnh theo hai chế độ (`qa_service.py`, `retrieval.py`):**
    - **Hỏi toàn tài liệu (`ask_question`):** Dùng hàm `rank_pages` tính điểm BM25 trên các trang có văn bản đọc được (≥ 20 ký tự), chọn tối đa 8 trang điểm cao nhất và mở rộng thêm ±1 trang liền kề để không đứt ý ở ranh giới trang.
-   - **Hỏi theo đoạn chọn (`ask_about_selection`):** Khớp đoạn người dùng bôi đen với trang hiện tại hoặc trang lân cận (`locate_selection`), gửi kèm cửa sổ ngữ cảnh ±1 trang và tối đa 12 lượt lịch sử gần nhất của riêng đoạn đó (`ThreadStore`).
+   - **Hỏi theo đoạn chọn (`ask_about_selection`):** Khớp đoạn được chọn với trang hiện tại hoặc trang lân cận (`locate_selection`), gửi kèm cửa sổ ngữ cảnh ±1 trang và tối đa 12 lượt lịch sử gần nhất của riêng đoạn đó (`ThreadStore`).
 
 3. **Sinh câu trả lời có cấu trúc và chống tiêm nhiễm prompt (`prompt.py`, `core/llm_client.py`):**
    - Nội dung câu hỏi, đoạn chọn và trang tài liệu được đóng gói trong các khối thẻ dữ liệu được JSON-escape (`_block`) kèm chỉ thị xem toàn bộ văn bản đầu vào là dữ liệu không tin cậy.
@@ -42,7 +42,7 @@ Hệ thống kết hợp trình đọc PDF.js nhúng trực tiếp với pipelin
    - Nếu mô hình xác định không đủ căn cứ (`can_answer = false`), hệ thống trả lời từ chối rõ ràng thay vì bịa nội dung.
 
 5. **Giao diện Reader-first (`views/qa.py`, `modules/qa/reader/`):**
-   - Nhúng `pdfjs-dist@6.4.299` (đã vendor cục bộ, tắt scripting và eval, giải phóng canvas ngoài vùng nhìn 500 px) trong custom component Streamlit. Người dùng bôi đen trực tiếp trên lớp văn bản PDF để mở popup thao tác nhanh, theo dõi hội thoại gắn theo từng đoạn và bấm vào citation để nhảy tới đúng trang.
+   - Nhúng `pdfjs-dist@6.4.299` (đã vendor cục bộ, tắt scripting và eval, giải phóng canvas ngoài vùng nhìn 500 px) trong custom component Streamlit. Lớp văn bản PDF cho phép bôi đen và sao chép; thanh kéo giữa hai khung đổi độ rộng khung tài liệu (nhớ theo trình duyệt) và trang PDF tự vẽ lại theo khung mới. Hội thoại đã lưu theo từng đoạn vẫn hiển thị, bấm vào citation để nhảy tới đúng trang. Hộp hỏi nhanh khi bôi đen đã được bỏ (xem mục 1).
 
 ### A.2.2. Lý do chọn phương pháp và so sánh với cách làm cơ sở
 
@@ -50,7 +50,7 @@ Hệ thống kết hợp trình đọc PDF.js nhúng trực tiếp với pipelin
 |---|---|---|---|---|
 | **Baseline 1: Chatbot LLM không gắn tài liệu / không kiểm chứng trích dẫn** | Gửi thẳng câu hỏi hoặc nhồi đoạn text vào prompt, không ép trích dẫn nguyên văn và không có bước hậu kiểm | Cài đặt đơn giản, phản hồi nhanh | Dễ bịa thông tin khi tài liệu không đề cập; không trỏ được về trang PDF gốc; không có cơ chế từ chối chuẩn | **Không chọn** (dùng làm đối chứng về tính tin cậy) |
 | **Baseline 2: Tự dựng hệ thống RAG (Embedding + Vector DB)** | Cắt văn bản thành chunk cố định, tạo vector embedding và truy vấn tương đồng ngữ nghĩa | Xử lý tốt kho nhiều tài liệu quy mô lớn | Tăng phụ thuộc hạ tầng lưu trữ vector; chia chunk dễ làm gãy cấu trúc trang `ParsedDocument` và khó đối chiếu chính xác từng trang | **Không chọn** (vượt phạm vi đồ án, không khớp ràng buộc xử lý trực tiếp theo trang) |
-| **Phương án đề xuất (Module A)** | Đọc PDF theo trang (PyMuPDF + PDF.js) + lọc trang BM25 + LLM JSON có tách `background_note` + hậu kiểm `citation_verifier` | Giữ nguyên cấu trúc trang `ParsedDocument`; mọi câu trả lời đều phải vượt qua kiểm chứng trích dẫn trước khi hiển thị; thao tác bôi đen trực tiếp không cần copy/paste | BM25 phụ thuộc từ khóa trùng khớp; chưa xử lý được PDF scan chưa có lớp text | **Chọn** |
+| **Phương án đề xuất (Module A)** | Đọc PDF theo trang (PyMuPDF + PDF.js) + lọc trang BM25 + LLM JSON có tách `background_note` + hậu kiểm `citation_verifier` | Giữ nguyên cấu trúc trang `ParsedDocument`; mọi câu trả lời đều phải vượt qua kiểm chứng trích dẫn trước khi hiển thị; đọc tài liệu ngay trong app, không cần tải về | BM25 phụ thuộc từ khóa trùng khớp; chưa xử lý được PDF scan chưa có lớp text | **Chọn** |
 
 **Ghi chú kiểm chứng định lượng với baseline:** Bộ benchmark hiện mới thực nghiệm và đo số liệu trên **phương án đề xuất** (30 câu hỏi với Gemini); nhóm **chưa chạy thêm lượt đo định lượng đối chứng** cho Baseline 1 (chatbot không có tài liệu/không verifier) trên cùng 30 câu. Do đó, bảng trên là so sánh về mặt thiết kế và cơ chế kiểm soát độ tin cậy; việc chạy số liệu đối chứng được ghi vào phần hướng phát triển ở mục A.5.
 
@@ -124,7 +124,7 @@ Lần chạy ngày **19/11/2026** dùng model **`gemini-3.5-flash-lite`** trên 
 | Tiêu chí | NotebookLM | ChatPDF / Chatbot đính kèm PDF | Module A của nhóm |
 |---|---|---|---|
 | **Cổng kiểm soát an toàn trước khi đọc** | Không gắn cổng quét email | Không gắn cổng quét email | **Có** (chỉ nhận `SafeAttachment` từ Module D, kiểm tra SHA-256) |
-| **Thao tác hỏi trên đoạn đang đọc** | Chọn nguồn & hỏi trong khung chat, bấm citation xem lại | Chủ yếu hỏi trong khung chat hoặc copy/paste | **Bôi đen trực tiếp trên PDF.js**, popup thao tác nhanh, giữ luồng hội thoại theo từng đoạn |
+| **Thao tác hỏi trên đoạn đang đọc** | Chọn nguồn & hỏi trong khung chat, bấm citation xem lại | Chủ yếu hỏi trong khung chat hoặc copy/paste | Đọc PDF ngay trong app (PDF.js) với khung tài liệu kéo rộng được; hỏi cả tài liệu qua Ask Gemini của Chrome; hội thoại đã lưu giữ theo từng đoạn (hộp hỏi nhanh khi bôi đen đã bỏ) |
 | **Kiểm chứng trích dẫn trước khi hiển thị** | Có trích dẫn nguồn nội bộ của nền tảng | Tùy công cụ, thường không đảm bảo nguyên văn từng trang | **Có (`citation_verifier`)**, chặn hiển thị nếu không khớp ngữ cảnh |
 | **Tách bạch kiến thức ngoài tài liệu** | Hạn chế theo nguồn nhưng không tách trường dữ liệu riêng | Thường trộn lẫn kiến thức pre-train | **Tách rõ** `answer` (có trích dẫn) và `background_note` |
 | **Kết nối luồng tự động hóa học tập** | Không (ứng dụng khép kín) | Không | **Có** (xuất `ParsedDocument` sang Module B trích xuất bài tập → Module C xếp lịch) |
