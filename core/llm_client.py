@@ -106,8 +106,8 @@ class LLMClient:
             return f"Nhà cung cấp LLM '{self.provider}' không được hỗ trợ ({', '.join(PROVIDERS)})."
         if self.provider in NEEDS_KEY and not self._api_key:
             return (f"Chưa có khóa API cho '{self.provider}', app dùng cách xử lý không cần LLM "
-                    "(trích theo luật, phân loại TF-IDF). Người cài app đặt khóa trong .env hoặc Secrets "
-                    "của Streamlit Cloud để bật.")
+                    "(trích theo luật, phân loại TF-IDF). Để bật: đăng nhập rồi lưu khóa Gemini của bạn ở trang "
+                    "Hỏi đáp tài liệu, hoặc người cài app đặt khóa trong .env / Secrets của Streamlit Cloud.")
         if self.provider == "gemini" and not _gemini_installed():
             return "Chưa cài thư viện google-genai (pip install -r requirements.txt)."
         return None
@@ -250,5 +250,15 @@ def get_client() -> LLMClient:
     return LLMClient(
         provider=provider,
         model=config.env("LLM_MODEL", "gemini-3.5-flash"),
-        api_key=config.env(key_name) or (_secret(key_name) if provider in NEEDS_KEY else ""),
+        api_key=config.env(key_name) or (_secret(key_name) or _account_key() if provider in NEEDS_KEY else ""),
     )
+
+
+def _account_key() -> str:
+    """Khóa Gemini người dùng đã đăng nhập chọn lưu cho tài khoản (trang Hỏi đáp → Lưu khóa)."""
+    try:
+        from views import _account, _gemini
+
+        return _gemini.saved_key(_account.current()).strip()
+    except Exception:  # noqa: BLE001 — ngoài Streamlit hoặc chưa đăng nhập
+        return ""
