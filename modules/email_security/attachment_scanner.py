@@ -583,7 +583,8 @@ def _make_result(
     if status == SafetyStatus.MALICIOUS:
         should_create = False
 
-    if should_create:
+    # Pipeline quét trước khi lưu tệp (file_path rỗng): SafeAttachment được tạo sau, khi đã có đường dẫn.
+    if should_create and file_path:
         try:
             safe_att = SafeAttachment(
                 path=file_path,
