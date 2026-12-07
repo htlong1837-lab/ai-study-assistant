@@ -112,17 +112,17 @@ if conflicts:
     st.subheader("⚠️ Cảnh báo Mâu thuẫn giữa các Nguồn")
     for cf in conflicts:
         with st.warning(f"Phát hiện mâu thuẫn về **{cf['kind']}** cho nhiệm vụ **{(repo.get_task(cf['task_id']) or {}).get('title', cf['task_id'])}**!"):
-            st.write(f"- Nguồn A (`{cf.get('source_a')}`): **{cf.get('value_a')}**")
-            st.write(f"- Nguồn B (`{cf.get('source_b')}`): **{cf.get('value_b')}**")
+            st.write(f"- Nguồn A (`{cf.get('source_a')}`): **{_fmt_value(cf.get('value_a'))}**")
+            st.write(f"- Nguồn B (`{cf.get('source_b')}`): **{_fmt_value(cf.get('value_b'))}**")
             if cf.get("suggestion"):
                 st.info(f"💡 Gợi ý hệ thống: Nên ưu tiên phương án **{cf['suggestion'].upper()}** (nguồn cập nhật mới hơn).")
 
             col_a, col_b, col_m = st.columns(3)
-            if col_a.button("Dùng giá trị A", key=f"cf_a_{cf['id']}"):
+            if col_a.button(f"Dùng A: {_fmt_value(cf.get('value_a'))}", key=f"cf_a_{cf['id']}"):
                 workflow.resolve_conflict(cf["id"], choice="a", repo=repo)
                 st.success("Đã áp dụng phương án A!")
                 st.rerun()
-            if col_b.button("Dùng giá trị B", key=f"cf_b_{cf['id']}"):
+            if col_b.button(f"Dùng B: {_fmt_value(cf.get('value_b'))}", key=f"cf_b_{cf['id']}"):
                 workflow.resolve_conflict(cf["id"], choice="b", repo=repo)
                 st.success("Đã áp dụng phương án B!")
                 st.rerun()
