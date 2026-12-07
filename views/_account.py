@@ -43,11 +43,16 @@ def _session_id() -> str:
         return "khach"
 
 
-def current() -> Workspace:
-    """Không gian dữ liệu của người đang dùng: tài khoản Google, hoặc khách theo phiên."""
+def workspace_only() -> Workspace:
+    """Không gian dữ liệu của người đang dùng, không khôi phục gì (an toàn khi gọi từ bên trong lúc khôi phục)."""
     user = google_user()
     email = str(user.get("email", "") or "") if user is not None else ""
-    ws = workspace.for_user(email) if email else workspace.for_guest(_session_id())
+    return workspace.for_user(email) if email else workspace.for_guest(_session_id())
+
+
+def current() -> Workspace:
+    """Không gian dữ liệu của người đang dùng: tài khoản Google, hoặc khách theo phiên."""
+    ws = workspace_only()
     owner = ws.email or f"guest:{ws.root.name}"
     if st.session_state.get("_ws_owner") not in (None, owner):
         for k in PERSONAL_KEYS:

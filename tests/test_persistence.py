@@ -129,3 +129,27 @@ def test_scan_cache_is_ignored_when_attachments_are_gone(tmp_path, monkeypatch):
         Path(a.path).unlink()
     again = _inbox.process_cached(ws, raw)  # quét lại để có lại tệp
     assert all(Path(a.path).exists() for a in again.safe_attachments)
+
+
+def test_failed_parse_is_not_cached(tmp_path, monkeypatch):
+    """Thư đọc hỏng (vd. lỗi tạm thời) không bị nhớ: lần sau đọc lại."""
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+    ws = workspace.for_user("sv@gmail.com", base=tmp_path)
+    _inbox.process_cached(ws, b"\x00 not an email")
+    bad = _inbox.process(ws, b"x")
+    bad.email.subject = "(lỗi parse)"
+    monkeypatch.setattr(_inbox, "process", lambda *_a: bad)
+    _inbox.process_cached(ws, DEMO[0].read_bytes())
+    assert not (_inbox._scan_cache(ws) / f"{_inbox.raw_hash(DEMO[0].read_bytes())}.pkl").exists()
+
+
+def test_account_key_does_not_trigger_inbox_restore(tmp_path, monkeypatch):
+    """Khóa Gemini của tài khoản được đọc mà không mở lại hộp thư (tránh đệ quy khôi phục → LLM → khôi phục)."""
+    from core import llm_client
+    from views import _account
+
+    monkeypatch.setattr(_account, "current", lambda: (_ for _ in ()).throw(AssertionError("không gọi current()")))
+    ws = workspace.for_user("sv@gmail.com", base=tmp_path)
+    ws.write_state("gemini", {"key": "k" * 30})
+    monkeypatch.setattr(_account, "workspace_only", lambda: ws)
+    assert llm_client._account_key() == "k" * 30

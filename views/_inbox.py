@@ -41,11 +41,13 @@ def process_cached(ws: Workspace, raw: bytes):
     path = _scan_cache(ws) / f"{raw_hash(raw)}.pkl"
     try:
         hit = pickle.loads(path.read_bytes())
-        if all(Path(a.path).exists() for a in hit.safe_attachments):  # tệp đính kèm còn đủ
+        if hit.email.subject != "(lỗi parse)" and all(Path(a.path).exists() for a in hit.safe_attachments):
             return hit
     except Exception:  # noqa: BLE001 — chưa có, hỏng, hoặc khác phiên bản mã: quét lại
         pass
     p = process(ws, raw)
+    if getattr(p.email, "subject", "") == "(lỗi parse)":
+        return p  # không nhớ thư đọc hỏng: lần sau đọc lại
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(pickle.dumps(p))

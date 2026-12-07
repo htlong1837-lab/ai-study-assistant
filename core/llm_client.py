@@ -259,6 +259,6 @@ def _account_key() -> str:
     try:
         from views import _account, _gemini
 
-        return _gemini.saved_key(_account.current()).strip()
+        return _gemini.saved_key(_account.workspace_only()).strip()  # current() khôi phục hộp thư → gọi lại LLM → đệ quy
     except Exception:  # noqa: BLE001 — ngoài Streamlit hoặc chưa đăng nhập
         return ""
