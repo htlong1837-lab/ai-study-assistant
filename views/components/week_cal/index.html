@@ -413,6 +413,7 @@
     if (!week || (p.weeks && !p.weeks.includes(week))) week = p.week;
     if (fresh) load(p);
     frameSize();
+    lastHeight = -1;  // Streamlit có thể dựng lại khung (vd. mục So sánh chen vào phía trên): luôn báo lại chiều cao
     draw();
   });
   try { window.parent.addEventListener('resize', () => { frameSize(); if (P) draw(); }); } catch (_) {}
