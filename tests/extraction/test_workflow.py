@@ -221,3 +221,68 @@ def test_process_email_creates_proposed_task(repo):
     assert details is not None
     assert details["submission_platform"] == "LMS"
     assert details["raw_deadline_text"] == "23h59 ngày 20/11/2026"
+
+
+def _assignment_email(email_id: str, raw_deadline: str, *, is_extension: bool):
+    """Dựng cặp (email, mock JSON) cho cùng một bài tập, đổi mỗi hạn nộp."""
+    email = ClassifiedEmail(
+        id=email_id,
+        sender="teacher@uni.edu.vn",
+        subject="[AI] Bài tập lớn",
+        body=f"Nộp Báo cáo SP1 môn Trí tuệ nhân tạo trước {raw_deadline} lên hệ thống LMS.",
+        received_at=datetime(2026, 11, 4, 8, 0),
+        label=EmailLabel.ASSIGNMENT,
+        safety=SafetyStatus.SAFE,
+    )
+    mock_json = {
+        "assignments": [
+            {
+                "title": {"value": "Báo cáo SP1", "evidence": {"quote": "Báo cáo SP1", "location": "email"}},
+                "course": {"value": "Trí tuệ nhân tạo", "evidence": {"quote": "Trí tuệ nhân tạo", "location": "email"}},
+                "deadlines": [
+                    {"raw_text": raw_deadline, "evidence": {"quote": raw_deadline, "location": "email"}}
+                ],
+                "submission_platform": {"value": "LMS", "evidence": {"quote": "hệ thống LMS", "location": "email"}},
+                "estimated_hours": 5.0,
+                "priority_suggestion": "high",
+                "is_extension_notice": is_extension,
+                "refers_to": "Báo cáo SP1" if is_extension else None,
+            }
+        ],
+        "not_assignment": False,
+    }
+    return email, MockLLMClient(json.dumps(mock_json, ensure_ascii=False))
+
+
+def test_extension_notice_same_deadline_creates_no_proposal(repo):
+    """Email dời hạn nhưng hạn trùng hạn cũ thì KHÔNG tạo đề xuất thừa."""
+    email1, llm1 = _assignment_email("e-1", "23h59 ngày 20/11/2026", is_extension=False)
+    task_ids = process_email(email1, llm1, repo)
+    assert len(task_ids) == 1
+
+    # Email thứ hai: thông báo dời hạn nhưng vẫn ghi đúng hạn cũ 20/11.
+    email2, llm2 = _assignment_email("e-2", "23h59 ngày 20/11/2026", is_extension=True)
+    result = process_email(email2, llm2, repo)
+
+    # Không có đề xuất cập nhật nào được tạo (old == new).
+    assert repo.list_pending_proposals() == []
+    # Không tạo task trùng: vẫn chỉ 1 task trong DB.
+    assert len(repo.list_tasks()) == 1
+    # Nếu có đụng tới task cũ thì cũng chỉ là task đã tồn tại, không phải task mới.
+    assert set(result) <= set(task_ids)
+
+
+def test_extension_notice_new_deadline_creates_proposal(repo):
+    """Email dời hạn với hạn mới KHÁC hạn cũ thì tạo đúng một đề xuất."""
+    email1, llm1 = _assignment_email("e-1", "23h59 ngày 20/11/2026", is_extension=False)
+    process_email(email1, llm1, repo)
+
+    email2, llm2 = _assignment_email("e-2", "23h59 ngày 25/11/2026", is_extension=True)
+    process_email(email2, llm2, repo)
+
+    proposals = repo.list_pending_proposals()
+    assert len(proposals) == 1
+    prop = proposals[0]
+    assert prop["field"] == "deadline"
+    assert prop["old_value"] != prop["new_value"]
+    assert "2026-11-25" in prop["new_value"]
