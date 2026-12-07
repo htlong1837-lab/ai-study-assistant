@@ -46,7 +46,7 @@ xuyên suốt: **AI chỉ đề xuất, người dùng quyết định.**
 | **D — Email & bảo mật** | Đọc Gmail hoặc file `.eml`; phân loại thư; quét link và tệp đính kèm; chặn thư độc; tóm tắt thư | TF-IDF + hồi quy logistic; LLM zero-shot; heuristic + VirusTotal |
 | **B — Trích xuất bài tập** | Từ email và đề bài, trích tên việc, môn, hạn nộp, tiêu chí chấm, kèm câu trích nguồn; phát hiện mâu thuẫn giữa các nguồn | LLM trích xuất có cấu trúc + luật chuẩn hoá ngày giờ tiếng Việt |
 | **C — Lập lịch & nhắc nhở** | Xếp khối tự học quanh thời khoá biểu và lịch thi; nhắc qua file `.ics` | Thoả mãn ràng buộc có tối ưu (CP-SAT), so với EDF |
-| **A — Hỏi đáp tài liệu** | Đọc tài liệu theo trang; trả lời câu hỏi về đoạn được bôi đen, kèm trích dẫn trang đã kiểm chứng | LLM (Gemini) + kiểm chứng trích dẫn nguyên văn |
+| **A — Hỏi đáp tài liệu** | Đọc tài liệu đã qua cổng D ngay trong app; dịch vụ hỏi đáp trả lời kèm trích dẫn trang đã kiểm chứng (đo bằng benchmark Gemini 30 câu); hỏi cả tài liệu qua nút Ask Gemini của Chrome | LLM (Gemini) + kiểm chứng trích dẫn nguyên văn |
 
 ### 1.3. Các trang của ứng dụng
 
@@ -60,7 +60,7 @@ liệu mẫu: mọi thứ trên màn hình là dữ liệu của người dùng.
 | **Hộp thư (D)** | Đăng nhập Google để đọc Gmail (chỉ đọc) hoặc tải file `.eml`. Mỗi thư có nhãn, tóm tắt, trạng thái an toàn. Bấm vào thư bị chặn hoặc chờ duyệt để xem lý do (người gửi, đường dẫn, tệp, bộ phân loại). Tệp đính kèm an toàn được kéo vào thư mục Bài tập, Lịch thi, Thời khoá biểu hoặc Tài liệu học |
 | **Trích xuất bài tập (B)** | Từ thư đã duyệt và tệp trong thư mục Bài tập, đề xuất nhiệm vụ: tên, môn, hạn nộp, tiêu chí chấm, kèm câu trích nguồn; cảnh báo khi email và đề bài lệch hạn; người dùng chấp nhận, sửa hoặc bỏ từng đề xuất |
 | **Lập lịch & nhắc nhở (C)** | Tích nhiệm vụ cần xếp; tải thời khoá biểu bằng ảnh, PDF hoặc CSV (Gemini đọc ảnh, người dùng sửa trước khi lưu); xếp lịch bằng EDF hoặc CP-SAT, có bảng so sánh hai cách; **lịch tuần sửa trực tiếp** (kéo khối học và buổi lên lớp, kéo mép đổi độ dài, thêm việc riêng, cho nghỉ một buổi); tải `.ics` để điện thoại nhắc |
-| **Hỏi đáp tài liệu (A)** | Trình đọc kiểu Google Drive (dải tệp có ảnh thu nhỏ, cột ảnh trang, thanh trang); bôi đen một đoạn để hỏi, câu trả lời có trích dẫn trang đã kiểm chứng; không có căn cứ trong tài liệu thì từ chối; tải hội thoại dạng Markdown |
+| **Hỏi đáp tài liệu (A)** | Trình đọc kiểu Google Drive (dải tệp có ảnh thu nhỏ, cột ảnh trang, thanh trang); kéo thanh dọc giữa hai khung để mở rộng khung tài liệu; hỏi cả tài liệu bằng nút Ask Gemini của Chrome; các đoạn hội thoại đã lưu vẫn xem và hỏi tiếp được; tải hội thoại dạng Markdown |
 
 **Trang Hôm nay**
 
@@ -212,17 +212,19 @@ vì không bảo đảm ràng buộc cứng hoặc phải tự mã hoá nhiều 
 - Tài liệu được đọc theo trang (PyMuPDF cho PDF; Word, Excel, PowerPoint, CSV, HTML, văn bản đọc không
   cần AI; ảnh, video, ghi âm được Gemini chép chữ khi có khóa). PDF được phân tích trong tiến trình riêng
   có giới hạn thời gian.
-- Người dùng bôi đen một đoạn và hỏi; Gemini trả lời dạng JSON kèm danh sách trích dẫn (số trang, câu
-  nguyên văn).
+- Dịch vụ hỏi đáp (`QAService`) nhận câu hỏi kèm đoạn văn và các trang liên quan; Gemini trả lời dạng
+  JSON kèm danh sách trích dẫn (số trang, câu nguyên văn). Phần này được đánh giá bằng benchmark 30 câu
+  (mục 6.2). Hộp hỏi nhanh khi bôi đen (Giải thích, Dịch, Định nghĩa…) đã bỏ khỏi giao diện ngày 07/12
+  sau góp ý dùng thử, cho giao diện gọn.
 - **Kiểm chứng trích dẫn:** mỗi câu trích phải tìm thấy nguyên văn (sau chuẩn hoá khoảng trắng, dấu)
   trong đúng trang. Trích dẫn không có thật thì cả câu trả lời bị từ chối thay vì hiển thị.
 - Hỏi về cả tài liệu: hướng dẫn dùng nút Ask Gemini có sẵn trong Chrome, vì gọi API cho cả tài liệu chậm
   và tốn hạn mức (quyết định ngày 29/11, `docs/module-a/decisions.md`).
 
-![Trang Hỏi đáp: trình đọc PDF với cột ảnh trang, đoạn bôi đen và panel Ask Gemini của Chrome](img/hoi-dap-doc-pdf.png)
+![Trang Hỏi đáp: trình đọc PDF với cột ảnh trang, đoạn được chọn và panel Ask Gemini của Chrome](img/hoi-dap-doc-pdf.png)
 
 *Hình 12. Trang Hỏi đáp tài liệu: trình đọc PDF kiểu Google Drive với cột ảnh trang bên trái; người dùng
-bôi đen một đoạn ("Lượng tiền đủ lớn") để hỏi. Với câu hỏi về cả tài liệu, hệ thống dẫn sang nút Ask Gemini
+bôi đen một đoạn ("Lượng tiền đủ lớn") rồi hỏi bằng nút Ask Gemini
 có sẵn trong Chrome (panel bên phải) — Gemini đọc đúng tài liệu đang mở và trả lời.*
 
 ### 3.5. Dùng Gemini ở các chỗ khác
@@ -284,7 +286,7 @@ CI bắt được lỗi chỉ xuất hiện trên Linux, ví dụ lọc tên t�
 
 - Ứng dụng 5 trang chạy tại https://dp-daily-planner.streamlit.app và trên máy không có khóa API.
 - Luồng D → B → C và D → A đã nối, có kiểm thử đầu–cuối.
-- 867 kiểm thử tự động đều đạt (07/12/2026).
+- 869 kiểm thử tự động đều đạt (07/12/2026).
 - So với phạm vi trong SP1, nhóm làm thêm: đọc Gmail trực tiếp, dữ liệu theo tài khoản, lịch tuần sửa
   trực tiếp, đọc nhiều loại tệp đính kèm. Phần còn thiếu so với kế hoạch: đánh giá B và D trên email thật,
   đo cấu hình LLM của B (mục 6.2).
@@ -431,7 +433,7 @@ tập → xác nhận nhiệm vụ → Lập lịch → tải thời khoá biể
 | 1 | Hôm nay | Giới thiệu bài toán và luồng (Hình 6) |
 | 2–3 | Hộp thư | Tải 3 thư mẫu: hai thư bài tập an toàn, thư lừa đảo bị chặn (link `bit.ly`, tệp `.pdf` thực ra là `.exe`); duyệt và chuyển tiếp thư bài tập |
 | 4–5 | Trích xuất | Đề xuất nhiệm vụ kèm câu trích; thư dời hạn tạo đề xuất cập nhật; người dùng xác nhận |
-| 6–8 | Hỏi đáp | Mở đề bài từ thư; hỏi về một đoạn bôi đen, trả lời có trích dẫn trang; hỏi câu không có trong tài liệu thì bị từ chối |
+| 6–8 | Hỏi đáp | Mở đề bài từ thư; đọc trong app, kéo rộng khung tài liệu, hỏi bằng Ask Gemini của Chrome; nêu kết quả benchmark (trích dẫn được kiểm chứng, từ chối đúng 6/6 câu không có đáp án) |
 | 9 | Lập lịch | Tải thời khoá biểu, xếp lịch, so sánh EDF và CP-SAT; kéo khối, dời buổi học |
 | 10 | Lập lịch | Tải `.ics` và nhập vào lịch điện thoại |
 | 11 | — | Hạn chế và hướng phát triển |

@@ -268,10 +268,10 @@ Giao diện của Module B (tại `views/extraction.py`) được thiết kế t
 2. **Khu vực Đề xuất nhiệm vụ (Proposed Cards):**
    - Mỗi đề xuất hiển thị dưới dạng Card trực quan gồm: Tiêu đề việc, Môn học, Hạn nộp đã chuẩn hóa (kèm văn bản gốc để đối chiếu).
    - Thanh điểm tin cậy `confidence` trực quan hóa bằng màu sắc (xanh lá nếu $\ge 85\%$, vàng nếu $60\% - 85\%$, cam nếu $< 60\%$).
-   - Nhãn nguồn gốc: Bấm vào mở popup xem trích đoạn email hoặc trang PDF gốc.
+   - Bằng chứng nguồn: mục mở rộng "📎 Bằng chứng trích dẫn nguồn" liệt kê câu trích nguyên văn từ email hoặc trang tài liệu gốc.
 3. **Khu vực Cảnh báo mâu thuẫn (Conflict Alerts):**
    - Hiển thị cảnh báo nổi bật (warning box) nếu phát hiện sự bất nhất giữa email và đề bài.
-   - Cho phép sinh viên bấm chọn nhanh phương án đúng: `[Dùng hạn nộp từ Email]`, `[Dùng hạn nộp từ PDF]`, hoặc `[Tự nhập hạn mới]`.
+   - Cho phép sinh viên bấm chọn nhanh phương án đúng bằng hai nút ghi sẵn ngày giờ của từng nguồn, ví dụ `[Dùng A: 23:59 08/12/2026]` và `[Dùng B: 23:59 09/12/2026]`; muốn hạn khác thì sửa trong form chỉnh sửa trước khi duyệt.
 4. **Form chỉnh sửa nhanh (Inline Edit) & Phê duyệt:**
    - Sinh viên có thể điều chỉnh lại `Số giờ ước tính` (để Module C xếp lịch vừa sức hơn) và `Độ ưu tiên` (Low / Medium / High).
    - Nút hành động chính: **"Xác nhận vào lịch"** (chuyển sang `confirmed`) và **"Từ chối"** (chuyển sang `cancelled`).
