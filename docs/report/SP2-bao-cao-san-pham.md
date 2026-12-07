@@ -223,7 +223,7 @@ vì không bảo đảm ràng buộc cứng hoặc phải tự mã hoá nhiều 
 
 ![Trang Hỏi đáp: trình đọc PDF với cột ảnh trang, đoạn được chọn và panel Ask Gemini của Chrome](img/hoi-dap-doc-pdf.png)
 
-*Hình 12. Trang Hỏi đáp tài liệu: trình đọc PDF kiểu Google Drive với cột ảnh trang bên trái; người dùng
+*Hình 9. Trang Hỏi đáp tài liệu: trình đọc PDF kiểu Google Drive với cột ảnh trang bên trái; người dùng
 bôi đen một đoạn ("Lượng tiền đủ lớn") rồi hỏi bằng nút Ask Gemini
 có sẵn trong Chrome (panel bên phải) — Gemini đọc đúng tài liệu đang mở và trả lời.*
 
@@ -308,7 +308,7 @@ CI bắt được lỗi chỉ xuất hiện trên Linux, ví dụ lọc tên t�
 
 ![Một lần chạy CI trên nhánh main thành công](img/ci-xanh-main.png)
 
-*Hình 11. Một lần chạy CI (GitHub Actions, `qa-ci.yml`) trên nhánh `main`: job `test` chạy `ruff` và toàn
+*Hình 10. Một lần chạy CI (GitHub Actions, `qa-ci.yml`) trên nhánh `main`: job `test` chạy `ruff` và toàn
 bộ `pytest`, trạng thái Success. Mỗi lần đẩy code hoặc mở pull request đều kích hoạt lần chạy như vậy.*
 
 ### 6.2. Đánh giá các chức năng AI
@@ -334,11 +334,11 @@ bộ `pytest`, trạng thái Success. Mỗi lần đẩy code hoặc mở pull r
 
 ![Biểu đồ so sánh các chỉ số của EDF và CP-SAT theo ba kịch bản](img/c-so-sanh-chi-so.png)
 
-*Hình 9. So sánh EDF và CP-SAT trên các chỉ số chính theo ba mức tải.*
+*Hình 11. So sánh EDF và CP-SAT trên các chỉ số chính theo ba mức tải.*
 
 ![Biểu đồ giờ thiếu có trọng số theo tỉ lệ tải](img/c-thieu-gio-theo-tai.png)
 
-*Hình 10. Giờ thiếu có trọng số theo tỉ lệ tải: hai cách bằng nhau khi còn đủ thời gian, CP-SAT thấp hơn khi quá tải.*
+*Hình 12. Giờ thiếu có trọng số theo tỉ lệ tải: hai cách bằng nhau khi còn đủ thời gian, CP-SAT thấp hơn khi quá tải.*
 
 **Phân tích**
 
@@ -371,6 +371,7 @@ Các lần chạy thử trên ứng dụng:
 | 29/11 | Máy cá nhân | Bấm vào thư lừa đảo trong Hộp thư | Hiện lý do chặn (đường dẫn, tệp, bộ phân loại) |
 | 30/11 | Máy cá nhân và Cloud | Lịch tuần: kéo khối sang ngày khác, thêm việc riêng, kéo mép đổi độ dài, "Xếp lại tự động" | Đúng; lịch giữ nguyên sau khi trang chạy lại |
 | 01/12 | Máy cá nhân | Dời một buổi lên lớp, cho nghỉ, học lại; xem tuần sau | Chỉ buổi đó đổi; tuần sau vẫn theo thời khoá biểu |
+| 06–07/12 | Cloud, Gmail thật của thành viên nhóm | Duy và Trường dùng thử luồng Hộp thư → Trích xuất → Lập lịch | Báo 3 lỗi: hai thư gửi cùng một tệp thì chỉ thư đầu nhận tệp; đề xuất dời hạn khi hạn không đổi ("29/11 → 29/11"); thư đã trích xuất vẫn nằm ở ô đầu vào và bị trích lại. Cả 3 đã sửa, có test hồi quy |
 
 ## 7. Hạn chế và hướng phát triển
 
