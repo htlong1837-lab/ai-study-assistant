@@ -15,10 +15,9 @@ def configured_key() -> str:
     value = config.env("GEMINI_API_KEY")
     if value:
         return value
-    try:
-        return str(st.secrets.get("GEMINI_API_KEY", "")).strip()
-    except Exception:  # noqa: BLE001 — chưa có secrets
-        return ""
+    from core.llm_client import _secret
+
+    return _secret("GEMINI_API_KEY")
 
 
 def how_to_get_key(expanded: bool = True) -> None:

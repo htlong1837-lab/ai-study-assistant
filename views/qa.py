@@ -32,10 +32,9 @@ def _configured_key() -> str:
     value = config.env(name).strip() or _gemini.saved_key(_account.current())
     if value:
         return value
-    try:
-        return str(st.secrets.get(name, "")).strip()
-    except Exception:
-        return ""
+    from core.llm_client import _secret
+
+    return _secret(name)
 
 
 def _client() -> LLMClient:

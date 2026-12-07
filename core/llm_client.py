@@ -223,11 +223,32 @@ class LLMClient:
         (self.cache_dir / "usage.json").write_text(json.dumps(usage), encoding="utf-8")
 
 
+def _secret(name: str) -> str:
+    """Đọc khóa trong Secrets của Streamlit (cả khi lỡ đặt dưới một mục con như [auth.google])."""
+    try:
+        import streamlit as st
+
+        secrets = st.secrets
+        stack = [secrets]
+        while stack:
+            table = stack.pop(0)
+            for key in list(table.keys()):
+                value = table[key]
+                if key == name and isinstance(value, str):
+                    return value.strip()
+                if hasattr(value, "keys"):
+                    stack.append(value)
+    except Exception:  # noqa: BLE001 — không chạy trong Streamlit hoặc chưa có secrets
+        pass
+    return ""
+
+
 def get_client() -> LLMClient:
-    """Client theo cấu hình trong .env."""
+    """Client theo cấu hình trong .env, thiếu khóa thì tìm trong Secrets của Streamlit."""
     provider = config.env("LLM_PROVIDER", "gemini").lower()
+    key_name = f"{provider.upper()}_API_KEY"
     return LLMClient(
         provider=provider,
         model=config.env("LLM_MODEL", "gemini-3.5-flash"),
-        api_key=config.env(f"{provider.upper()}_API_KEY"),
+        api_key=config.env(key_name) or (_secret(key_name) if provider in NEEDS_KEY else ""),
     )
