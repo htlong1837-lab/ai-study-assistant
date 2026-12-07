@@ -698,6 +698,87 @@ def motion_done() -> None:
             unsafe_allow_javascript=True)
 
 
+# --------------------------------------------------------------------------- thanh kéo đổi độ rộng
+SPLIT_JS = """<div class="nh-invisible" data-run="__RUN__"></div><script>
+(function () {
+  const KEY = 'dp-split-__NAME__', MIN = 35, MAX = 78;
+  function parts() {
+    const pin = document.querySelector('.st-key-__NAME__');
+    const col = pin && pin.closest('[data-testid="stColumn"]');
+    const row = col && col.parentElement, right = col && col.nextElementSibling;
+    return (row && right) ? {col, row, right} : null;
+  }
+  function read() { try { return Number(localStorage.getItem(KEY)) || 0; } catch (e) { return 0; } }
+  function save(v) { try { localStorage.setItem(KEY, String(v)); } catch (e) {} }
+  function apply(p, pct) {
+    if (pct) {
+      const w = 'calc(' + pct + '% - 0.5rem)';
+      p.row.style.flexWrap = 'nowrap';  // hai cột luôn nằm cạnh nhau khi kéo
+      p.col.style.flex = '0 0 ' + w; p.col.style.width = w; p.col.style.maxWidth = w;
+      p.right.style.flex = '1 1 0'; p.right.style.minWidth = '0'; p.right.style.width = 'auto';
+    }
+    const h = p.row.querySelector(':scope > .dp-split');
+    if (h) h.style.left = (p.col.offsetLeft + p.col.offsetWidth + 2) + 'px';
+  }
+  function setup() {
+    const p = parts();
+    if (!p) return false;
+    if (window.innerWidth < 760) return true;  // điện thoại: cột xếp dọc, không cần thanh kéo
+    p.row.style.position = 'relative';
+    let h = p.row.querySelector(':scope > .dp-split');
+    if (!h) {
+      h = document.createElement('div');
+      h.className = 'dp-split';
+      h.title = 'Kéo để đổi độ rộng khung tài liệu (bấm đúp để về mặc định)';
+      h.style.cssText = 'position:absolute;top:0;bottom:0;width:12px;margin-left:-6px;cursor:col-resize;z-index:5;' +
+        'display:flex;align-items:flex-start;justify-content:center;padding-top:40vh;touch-action:none';
+      h.innerHTML = '<span style="display:block;width:4px;height:56px;border-radius:4px;background:#D9D4E4"></span>';
+      h.addEventListener('pointerdown', ev => {
+        ev.preventDefault(); try { h.setPointerCapture(ev.pointerId); } catch (e) {}
+        const q = parts(); if (!q) return;
+        const r = q.row.getBoundingClientRect();
+        const move = e => {
+          const pct = Math.max(MIN, Math.min(MAX, (e.clientX - r.left) / r.width * 100));
+          apply(q, Math.round(pct * 10) / 10);
+        };
+        const up = e => {
+          h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up);
+          const pct = parseFloat((q.col.style.flexBasis || '').replace('calc(', '')); if (pct) save(pct);
+          window.dispatchEvent(new Event('resize'));  // khung đọc vẽ lại theo độ rộng mới
+        };
+        h.addEventListener('pointermove', move); h.addEventListener('pointerup', up);
+      });
+      h.addEventListener('dblclick', () => {
+        const q = parts(); if (!q) return;
+        save(0); ['flex', 'width', 'maxWidth'].forEach(k => { q.col.style[k] = ''; });
+        ['flex', 'minWidth', 'width'].forEach(k => { q.right.style[k] = ''; }); q.row.style.flexWrap = '';
+        apply(q, 0);
+        window.dispatchEvent(new Event('resize'));
+      });
+      h.addEventListener('mouseenter', () => { h.firstChild.style.background = '#F07167'; });
+      h.addEventListener('mouseleave', () => { h.firstChild.style.background = '#D9D4E4'; });
+      p.row.appendChild(h);
+    }
+    apply(p, read());
+    return true;
+  }
+  let tries = 0;
+  (function wait() { if (!setup() && tries++ < 40) setTimeout(wait, 150); })();
+  if (!window.__dpSplitResize) {
+    window.__dpSplitResize = true;
+    window.addEventListener('resize', () => { const p = parts(); if (p) apply(p, 0); });
+  }
+})();
+</script>"""
+
+
+def splitter(name: str) -> None:
+    """Thanh kéo dọc giữa cột chứa ``st.container(key=name)`` và cột bên phải; nhớ độ rộng trong trình duyệt."""
+    name = re.sub(r"[^\w-]", "", name)
+    st.html(_js(SPLIT_JS.replace("__NAME__", name).replace("__RUN__", str(_time.time_ns()))),
+            unsafe_allow_javascript=True)
+
+
 # --------------------------------------------------------------------------- pháo giấy
 def confetti() -> None:
     nonce = _time.time_ns()

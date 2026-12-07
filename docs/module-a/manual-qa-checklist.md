@@ -3,7 +3,7 @@
 Mỗi dòng điền Pass/Fail và ghi chú sau khi chạy `streamlit run app.py`.
 
 - [ ] Chrome: upload PDF có lớp chữ; đọc được từng trang; chưa nhập key vẫn đọc được.
-- [ ] Bôi đen câu; popup thao tác xuất hiện; Giải thích/Đơn giản hóa/Dịch/Định nghĩa/Hỏi hoạt động.
+- [ ] Bôi đen câu: không còn hộp hỏi nhanh; kéo thanh dọc giữa hai khung thì khung tài liệu rộng/hẹp ra và trang PDF vẽ lại đúng cỡ.
 - [ ] Nhập số trang rồi nhảy đúng trang; nút trang trước/sau, zoom và giao diện sáng/tối hoạt động.
 - [ ] Hỏi tiếp trong cùng luồng giữ đoạn đã chọn và ngữ cảnh trước.
 - [ ] Chọn lại đoạn đã hỏi mở luồng cũ.

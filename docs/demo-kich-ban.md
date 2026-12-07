@@ -31,8 +31,8 @@ python -m scripts.make_demo_emails
 | 4 | Duy | Trích xuất | Thấy 2 email từ D; bấm "Bắt đầu trích xuất" | Đề xuất "Bài tập lớn số 2", hạn 05/12 kèm câu trích; email dời hạn tạo **đề xuất cập nhật** hạn 12/12 | Chuẩn hoá ngày giờ tiếng Việt; câu trích phải có thật trong email; phát hiện thay đổi |
 | 5 | Duy | Trích xuất | Chấp nhận đề xuất dời hạn, xác nhận nhiệm vụ | Nhiệm vụ chuyển sang "đã xác nhận" | AI chỉ đề xuất — người dùng xác nhận |
 | 6 | Nam | Hỏi đáp | Chọn `de_bai_BTL2.pdf` (đã xếp vào Bài tập ở bước 3) | Báo "đã qua cổng Module D"; trình đọc PDF | Chỉ nhận tệp đã quét, kiểm tra SHA-256 |
-| 7 | Nam | Hỏi đáp | Hỏi "Tiêu chí chấm gồm những gì?" rồi bôi đen "Hạn nộp…" và hỏi | Trả lời kèm trích dẫn trang 1 | Trích dẫn được kiểm chứng; không có căn cứ thì từ chối |
-| 8 | Nam | Hỏi đáp | Hỏi câu không có trong đề ("Thầy cho điểm cộng không?") | Từ chối trả lời | Benchmark Gemini thật: từ chối đúng 6/6 |
+| 7 | Nam | Hỏi đáp | Kéo thanh dọc giữa hai khung cho khung tài liệu rộng ra; bấm **Ask Gemini** của Chrome, hỏi "Tiêu chí chấm gồm những gì?" | Trang PDF vẽ lại theo khung mới; Gemini của Chrome trả lời dựa trên tài liệu đang mở | Đọc tài liệu ngay trong app, không phải tải về |
+| 8 | Nam | — | Nói kết quả benchmark của module A (không chạy trực tiếp) | — | Benchmark Gemini thật: trích dẫn trang được kiểm chứng; câu không có trong đề thì từ chối đúng 6/6 |
 | 9 | Long | Lập lịch | Thấy nhiệm vụ của B đã tích; tải `data/sample/thoi_khoa_bieu.csv`; chọn "So sánh cả hai", bấm "Xếp lịch tự động" | Lịch tuần quanh giờ lên lớp; mục "So sánh hai cách xếp" có bảng EDF / CP-SAT | Thí nghiệm 3 kịch bản × 10 seed |
 | 9b | Long | Lập lịch | Kéo một khối học sang ngày khác; kéo một buổi lên lớp sang buổi chiều; bấm vào buổi học → "Nghỉ buổi này" | Lịch lưu ngay; buổi đã dời có chữ "đã dời"; tuần sau vẫn theo thời khoá biểu | AI đề xuất, người dùng sửa thẳng trên lịch |
 | 10 | Long | Lập lịch | Tải file `.ics` | File lịch nhập được vào Google Calendar | Nhắc nhở qua file `.ics`: điện thoại tự báo, app không cần chạy nền |
@@ -42,7 +42,7 @@ python -m scripts.make_demo_emails
 
 - **Không có mạng/khóa API:** không cần đổi gì; B tự dùng bộ trích xuất theo luật. Nếu vẫn không ra
   nhiệm vụ, dùng ô **Thêm nhanh** ở trang Lập lịch ("Báo cáo CSDL 23h59 thứ Sáu tuần sau, 3 giờ, gấp").
-- **Gemini chậm:** câu hỏi ở bước 7 có thể mất 10–30 giây (p95 đo được tới 33 giây), nói trong lúc chờ.
+- **Gemini chậm:** câu hỏi ở bước 7 có thể mất vài chục giây, nói trong lúc chờ.
 - **Lỗi trang:** `pytest tests/test_pages.py` trước buổi demo để chắc 5 trang mở được.
 
 ## Sau tổng duyệt

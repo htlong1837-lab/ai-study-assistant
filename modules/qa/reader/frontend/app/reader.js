@@ -8,8 +8,8 @@ const ready = () => window.parent.postMessage({isStreamlitMessage:true,type:"str
 const frameHeight = () => {let h=760;try{h=window.parent.innerHeight-150}catch(e){}return Math.max(460,Math.min(900,Math.round(h)))};
 const height = () => window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setFrameHeight",height:frameHeight()},"*");
 try{window.parent.addEventListener("resize",height)}catch(e){}
-const root=document.getElementById("pages"), toolbar=document.getElementById("toolbar");
-let args={}, pdf=null, loadingTask=null, pdfLoading=false, renderObserver=null, selectionText="", requestedPdf=false, pdfBytes=null, zoom=1;
+const root=document.getElementById("pages");
+let args={}, pdf=null, loadingTask=null, pdfLoading=false, renderObserver=null, requestedPdf=false, pdfBytes=null, zoom=1;
 const eventId=()=>newEventId();
 const pageInput=document.getElementById("pageNumber"),pageCount=document.getElementById("pageCount");
 // Số trang ở thanh dưới theo trang đang nằm ở nửa trên khung đọc khi cuộn.
@@ -24,6 +24,9 @@ document.getElementById("next").onclick=()=>goToPage(Number(pageInput.value)+1);
 pageInput.addEventListener("change",()=>goToPage(pageInput.value));
 document.getElementById("zoomIn").onclick=()=>{zoom=Math.min(2.5,zoom+.1);if(pdfBytes)renderPdf(pdfBytes).catch(showError)};
 document.getElementById("zoomOut").onclick=()=>{zoom=Math.max(.5,zoom-.1);if(pdfBytes)renderPdf(pdfBytes).catch(showError)};
+// Khung đọc rộng ra/hẹp lại (kéo thanh chia ở trang Hỏi đáp): vẽ lại trang PDF vừa bề ngang mới.
+let lastWidth=0;window.addEventListener("resize",()=>{clearTimeout(window.__dpFit);window.__dpFit=setTimeout(()=>{const w=root.clientWidth;if(pdfBytes&&lastWidth&&Math.abs(w-lastWidth)>24)renderPdf(pdfBytes).catch(showError);lastWidth=w},250)});
+setTimeout(()=>{lastWidth=root.clientWidth},0);
 document.getElementById("theme").onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark"};
 function selectionRects(sel){
   const out=[];if(!sel||!sel.rangeCount)return out;const range=sel.getRangeAt(0);
@@ -34,8 +37,8 @@ function selectionRects(sel){
 async function renderPdf(bytes){
   if(renderObserver)renderObserver.disconnect();
   if(loadingTask) await loadingTask.destroy().catch(()=>{});
-  root.replaceChildren(); pdf=null; pdfLoading=true;
-  loadingTask=pdfjs.getDocument({data:bytes,isEvalSupported:false,enableScripting:false,stopAtErrors:false});
+  root.replaceChildren(); pdf=null; pdfLoading=true; document.getElementById("error").textContent="";
+  loadingTask=pdfjs.getDocument({data:bytes.slice(),isEvalSupported:false,enableScripting:false,stopAtErrors:false});
   try{pdf=await loadingTask.promise}finally{pdfLoading=false}
   pageCount.textContent=`/ ${pdf.numPages}`;goToPage(Number(pageInput.value)||1);
   const slots=[];
@@ -86,7 +89,7 @@ function paintHighlights(page){
   for(const thread of args.highlights||[])for(const rect of thread.rects||[]){if(Number(rect.page)!==Number(page.dataset.page))continue;const mark=document.createElement("button");mark.type="button";mark.className="asked-highlight";mark.setAttribute("aria-label","Mở luồng hỏi về đoạn đã chọn");mark.style.left=`${rect.x*100}%`;mark.style.top=`${rect.y*100}%`;mark.style.width=`${rect.w*100}%`;mark.style.height=`${rect.h*100}%`;mark.onclick=()=>send({event_id:eventId(),type:"open_thread",thread_id:thread.thread_id});page.append(mark)}
 }
 
-function showError(error){document.getElementById("error").textContent=String(error?.message||error);}
+function showError(error){if(error?.name==="RenderingCancelledException"||/Rendering cancelled/.test(String(error?.message||"")))return;document.getElementById("error").textContent=String(error?.message||error);}
 async function doGoto(go){
   if(!go?.nonce||go.nonce===window.lastGoto)return;window.lastGoto=go.nonce;
   const page=root.querySelector(`[data-page="${Number(go.page)}"]`);if(!page)return;page.scrollIntoView({behavior:"smooth",block:"start"});
@@ -108,18 +111,7 @@ function render(next){
   }
 }
 
-document.addEventListener("mouseup",()=>{
-  const sel=window.getSelection(),text=(sel?.toString()||"").trim(),range=sel?.rangeCount?sel.getRangeAt(0):null,anchor=range?.startContainer?.parentElement,rects=selectionRects(sel);
-  const page=anchor?.closest(".page");selectionText=text;
-  if(!text||!page||!args.ask_enabled){toolbar.style.display="none";return}
-  toolbar.replaceChildren();
-  for(const [action,title] of [["explain","Giải thích"],["simplify","Đơn giản hóa"],["translate","Dịch"],["define","Định nghĩa"],["custom","Hỏi…"]]){
-    const button=document.createElement("button");button.textContent=title;button.onclick=()=>{let question="";if(action==="custom"){question=window.prompt("Bạn muốn hỏi gì về đoạn đã chọn?")||"";if(!question)return}send({event_id:eventId(),type:"ask",action,page:selectionStartPage(rects,Number(page.dataset.page)),selected_text:selectionText,question,rects});toolbar.style.display="none"};toolbar.append(button)
-  }
-  toolbar.style.display="block";const bounds=range.getBoundingClientRect();toolbar.style.left=`${Math.max(8,Math.min(window.innerWidth-toolbar.offsetWidth-8,bounds.left))}px`;toolbar.style.top=`${Math.max(8,Math.min(window.innerHeight-toolbar.offsetHeight-8,bounds.bottom+6))}px`;
-});
-document.addEventListener("keydown",event=>{if(event.key==="Escape")toolbar.style.display="none";if(event.ctrlKey&&event.key==="Enter"&&selectionText&&args.ask_enabled){event.preventDefault();const sel=window.getSelection(),range=sel?.rangeCount?sel.getRangeAt(0):null,rects=selectionRects(sel);send({event_id:eventId(),type:"ask",action:"explain",page:selectionStartPage(rects,Number(range?.startContainer?.parentElement?.closest(".page")?.dataset.page||1)),selected_text:selectionText,rects});toolbar.style.display="none"}});
-document.addEventListener("pointerdown",event=>{if(!toolbar.contains(event.target))toolbar.style.display="none"});
+// Không còn hộp chọn nhanh (Giải thích, Đơn giản hoá, Dịch, Định nghĩa, Hỏi…) khi bôi đen: chỉ hỏi ở ô chat.
 
 window.addEventListener("message",event=>{if(event.source!==window.parent)return;const data=event.data||{};if(data.type==="streamlit:render")render(data.args||{})});
 ready();

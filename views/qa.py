@@ -191,6 +191,7 @@ if document.pages and empty_pages / len(document.pages) > 0.5:
     )
 
 left, right = st.columns([3, 2], gap="medium")
+_ui.splitter("qa_left")  # thanh kéo giữa khung tài liệu và khung trao đổi
 with left:
     _pin = st.container(key="qa_left")  # ghim khi cuộn trang (xem .st-key-qa_left trong _ui)
     with _pin:
@@ -225,8 +226,6 @@ with view:
         event = None
 with right:
     st.subheader("Trao đổi về tài liệu")
-    if not api_key:
-        st.info("Nhập Gemini API key phía trên để bật chức năng hỏi.")
 
     if event is not None:
         if event.type == "need_pdf":
@@ -347,7 +346,8 @@ with right:
                 st.error(f"Không thể hỏi tiếp: {_safe_error(exc)}")
 
     # Hỏi cả tài liệu: dùng thẳng Gemini của Chrome (nút "Ask Gemini" góc trên bên phải), nó đọc được
-    # tài liệu đang mở trên trang này. Ở đây chỉ còn hỏi theo đoạn bôi đen (có trích dẫn trang).
+    # tài liệu đang mở trên trang này. Trình đọc không còn hộp hỏi khi bôi đen; các đoạn hội thoại
+    # đã lưu từ trước vẫn hiện ở trên và hỏi tiếp được.
     st.html(
         '<div class="dp-askg"><span class="pill"><span class="spark"></span>Ask Gemini</span><div class="tx"><b>Hỏi cả tài liệu?</b> Bấm nút <b>Ask Gemini</b> ở góc trên bên phải '
         'Chrome. Gemini đọc được tài liệu đang mở ở đây và trả lời thẳng. '
