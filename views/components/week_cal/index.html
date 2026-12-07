@@ -414,10 +414,18 @@
     if (fresh) load(p);
     frameSize();
     lastHeight = -1;  // Streamlit có thể dựng lại khung (vd. mục So sánh chen vào phía trên): luôn báo lại chiều cao
-    draw();
+    try { draw(); } catch (err) { console.error('week_cal draw', err); lastHeight = -1; height(); }
   });
   try { window.parent.addEventListener('resize', () => { frameSize(); if (P) draw(); }); } catch (_) {}
+  // Khung bị dựng lại có lúc không nhận được lần render đầu: chưa có dữ liệu thì báo sẵn sàng lại.
   send('streamlit:componentReady', {apiVersion: 1});
+  let tries = 0;
+  const retry = setInterval(() => {
+    if (P || ++tries > 20) { clearInterval(retry); return; }
+    send('streamlit:componentReady', {apiVersion: 1});
+  }, 500);
+  // Chiều cao nội dung đổi (vẽ xong, ảnh/phông tải muộn) thì báo lại cho Streamlit.
+  if (window.ResizeObserver) new ResizeObserver(() => height()).observe($('wrap'));
 })();
 </script>
 </body>
