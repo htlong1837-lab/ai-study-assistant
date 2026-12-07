@@ -105,7 +105,9 @@ class LLMClient:
         if self.provider not in PROVIDERS:
             return f"Nhà cung cấp LLM '{self.provider}' không được hỗ trợ ({', '.join(PROVIDERS)})."
         if self.provider in NEEDS_KEY and not self._api_key:
-            return f"Chưa có khóa API cho '{self.provider}'. Điền vào file .env để bật chức năng AI."
+            return (f"Chưa có khóa API cho '{self.provider}', app dùng cách xử lý không cần LLM "
+                    "(trích theo luật, phân loại TF-IDF). Người cài app đặt khóa trong .env hoặc Secrets "
+                    "của Streamlit Cloud để bật.")
         if self.provider == "gemini" and not _gemini_installed():
             return "Chưa cài thư viện google-genai (pip install -r requirements.txt)."
         return None
