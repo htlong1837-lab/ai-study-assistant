@@ -36,7 +36,7 @@ ICON = {
 
 def process_email(raw):
     """Quét email; tệp đính kèm an toàn lưu vào thư mục riêng của người đang dùng."""
-    return _inbox.process(ws, raw)
+    return _inbox.process_cached(ws, raw)
 
 
 # ---- Trạng thái phiên: thư đã lưu của tài khoản được khôi phục ở _account.current() ----

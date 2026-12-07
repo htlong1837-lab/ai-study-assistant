@@ -8,8 +8,10 @@ thể thiếu và bị sinh ngẫu nhiên mỗi lần quét). Khi mở phiên m�
 from __future__ import annotations
 
 import hashlib
+import pickle
 from collections.abc import MutableMapping
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 from core.workspace import Workspace
@@ -29,6 +31,29 @@ def process(ws: Workspace, raw: bytes):
     return process_email(raw, settings=replace(get_settings(), attachments_dir=str(ws.attachments_dir)))
 
 
+def _scan_cache(ws: Workspace):
+    return ws.inbox_dir / ".scan"
+
+
+def process_cached(ws: Workspace, raw: bytes):
+    """Như ``process`` nhưng nhớ kết quả theo mã băm thư: mở lại phiên không phải quét lại (và gọi
+    Gemini lại) từng thư. Bộ nhớ nằm cạnh thư thô nên mất cùng lúc với thư (không đưa lên Drive)."""
+    path = _scan_cache(ws) / f"{raw_hash(raw)}.pkl"
+    try:
+        hit = pickle.loads(path.read_bytes())
+        if all(Path(a.path).exists() for a in hit.safe_attachments):  # tệp đính kèm còn đủ
+            return hit
+    except Exception:  # noqa: BLE001 — chưa có, hỏng, hoặc khác phiên bản mã: quét lại
+        pass
+    p = process(ws, raw)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(pickle.dumps(p))
+    except Exception:  # noqa: BLE001 — không lưu được thì lần sau quét lại, không sao
+        pass
+    return p
+
+
 def save_raw(ws: Workspace, raw: bytes) -> str:
     """Lưu thư thô (nếu chưa có), xoá bớt thư cũ nhất khi vượt ``MAX_KEEP``. Trả mã băm thư."""
     h = raw_hash(raw)
@@ -39,6 +64,7 @@ def save_raw(ws: Workspace, raw: bytes) -> str:
     files = sorted(ws.inbox_dir.glob("*.eml"), key=lambda p: p.stat().st_mtime)
     for old in files[:-MAX_KEEP]:
         old.unlink(missing_ok=True)
+        (_scan_cache(ws) / f"{old.stem}.pkl").unlink(missing_ok=True)
     return h
 
 
@@ -70,7 +96,7 @@ def restore(ws: Workspace, state: MutableMapping[str, Any]) -> int:
     files = sorted(ws.inbox_dir.glob("*.eml"), key=lambda p: p.stat().st_mtime) if ws.inbox_dir.is_dir() else []
     for path in files:
         try:
-            p = process(ws, path.read_bytes())
+            p = process_cached(ws, path.read_bytes())
         except Exception:  # noqa: BLE001 — một thư hỏng không được làm mất cả hộp thư
             continue
         if path.stem in d["approved"]:

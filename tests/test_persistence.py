@@ -101,3 +101,31 @@ def test_edited_calendar_is_kept_until_rescheduled(tmp_path, monkeypatch):
     plan = ws.read_state("plan")
     assert "blocks" not in plan and plan["events"][0]["title"] == "Đi làm thêm"
     assert "sched" in at.session_state
+
+
+def test_restore_reuses_saved_scans_without_rescanning(tmp_path, monkeypatch):
+    """Mở lại phiên (vd. máy chủ khởi động lại): thư đã quét lấy từ bộ nhớ, không quét lại / gọi Gemini lại."""
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+    ws = workspace.for_user("sv@gmail.com", base=tmp_path)
+    for path in DEMO:
+        _inbox.process_cached(ws, path.read_bytes())
+        _inbox.save_raw(ws, path.read_bytes())
+
+    def boom(*_a, **_k):
+        raise AssertionError("không được quét lại thư đã có kết quả")
+
+    monkeypatch.setattr(_inbox, "process", boom)
+    s: dict = {}
+    assert _inbox.restore(ws, s) == len(DEMO)
+
+
+def test_scan_cache_is_ignored_when_attachments_are_gone(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+    ws = workspace.for_user("sv@gmail.com", base=tmp_path)
+    raw = next(p.read_bytes() for p in DEMO if "bai_tap" in p.name)
+    first = _inbox.process_cached(ws, raw)
+    assert first.safe_attachments
+    for a in first.safe_attachments:
+        Path(a.path).unlink()
+    again = _inbox.process_cached(ws, raw)  # quét lại để có lại tệp
+    assert all(Path(a.path).exists() for a in again.safe_attachments)
