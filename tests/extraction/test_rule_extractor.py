@@ -132,3 +132,12 @@ def test_same_deadline_makes_no_proposal(tmp_path):
     assert repo.list_pending_proposals() == []
     assert workflow.same_moment("2026-11-29T23:59:00+07:00", "2026-11-29T23:59:30")
     assert not workflow.same_moment("2026-11-29T23:59:00+07:00", "2026-12-06T23:59:00+07:00")
+
+
+def test_extracting_same_email_twice_makes_no_duplicate(tmp_path):
+    repo = Repository(tmp_path / "b.db")
+    llm = RuleBasedLLM()
+    mail = _email("e-1", "[Vật lí 2] Thông báo nộp bài tập",
+                  "Các em nộp Bài tập vật lí đại cương 2 trước 23h59 ngày 29/11/2026 lên LMS")
+    assert workflow.process_email(mail, llm, repo) == workflow.process_email(mail, llm, repo)
+    assert len(repo.list_tasks()) == 1 and repo.list_pending_proposals() == []

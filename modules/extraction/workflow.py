@@ -109,10 +109,10 @@ def process_email(
                 created_or_updated_task_ids.append(task_id)
                 continue
 
-            # Email dời hạn / đính chính nhưng hạn KHÔNG đổi (hoặc thiếu hạn):
-            # vẫn thuộc về bài tập đã có — chỉ ghi thêm nguồn, không tạo đề xuất
-            # thừa kiểu "29/11 → 29/11" và không tạo task trùng.
-            if raw_a.is_extension_notice:
+            # Hạn KHÔNG đổi (hoặc thiếu hạn): vẫn là bài tập đã có (thư nhắc lại, thư dời hạn
+            # mà hạn giữ nguyên, hay bấm trích xuất lại cùng thư) — chỉ ghi thêm nguồn,
+            # không tạo đề xuất thừa kiểu "29/11 → 29/11" và không tạo task trùng.
+            if raw_a.is_extension_notice or not deadline_changed:
                 repo.add_sources(task_id, item.sources)
                 created_or_updated_task_ids.append(task_id)
                 continue
