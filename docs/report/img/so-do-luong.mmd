@@ -1,0 +1,16 @@
+flowchart LR
+    G[Gmail / file .eml] --> D
+    subgraph D[D · Hộp thư & bảo mật]
+        D1[Đọc thư, tách tệp] --> D2[Quét URL, tệp<br>heuristic + VirusTotal]
+        D2 --> D3[Phân loại TF-IDF+LR<br>hoặc LLM zero-shot]
+    end
+    D3 -->|độc hại| X[Chặn]
+    D3 -->|an toàn / người dùng duyệt| U1{{Người dùng xếp tệp<br>vào thư mục}}
+    U1 -->|Bài tập| B[B · Trích xuất<br>LLM có cấu trúc + luật ngày giờ]
+    U1 -->|Tài liệu học| A[A · Hỏi đáp<br>Gemini + kiểm chứng trích dẫn]
+    U1 -->|Lịch thi, thời khoá biểu| C
+    A -->|nội dung đề bài| B
+    B --> U2{{Người dùng xác nhận nhiệm vụ}}
+    U2 --> C[C · Lập lịch<br>EDF / CP-SAT]
+    C --> U3{{Người dùng sửa thẳng trên lịch tuần}}
+    U3 --> N[Nhắc nhở qua .ics<br>trang Hôm nay]
